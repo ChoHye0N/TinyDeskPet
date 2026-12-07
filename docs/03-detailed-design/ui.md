@@ -79,13 +79,12 @@ public:
 ### 4.2 창 배치와 모양
 
 - 크기 560×420 (96 DPI 기준 × 배율), 고정. 제목 줄 44
-- **테마에 따라 배치가 다름**: 밝은 테마는 왼쪽 세로 탭(폭 132) + 흰 카드, 어두운 테마는 제목 아래 가로 탭(높이 36) + 카드 없이 가는 선
+- **배치는 테마와 무관**: 왼쪽 세로 탭(폭 132) + 카드. 밝은 테마와 어두운 테마는 색(`Palette`)만 다름
 - 처음 열 때: `avoid` 왼쪽 24px 밖, 자리가 없으면 오른쪽. 세로는 `avoid` 가운데. 화면 가장자리 8px 안으로
 - 창 플래그: 제목 표시줄·크기 조절·저장·스크롤 없음, `NoMove` — 제목 줄을 직접 그리고, 제목 줄(닫기 버튼 제외)을 끌 때 `SetWindowPos`로 옮김
 - 제목 줄: 발바닥 아이콘(강조색), "TinyDeskPet 설정", 닫기(마우스를 올리면 둥근 바탕). 아래 선 없음
-- 밝은 테마 탭(`drawNavTabs`): 높이 34, 간격 4, 아이콘 + 글자. 선택 = `selected`(흰색) 바탕 + 왼쪽 강조색 막대(폭 3), 올림 = `frameHover`. 내용 맨 위에 지금 탭 이름(18px)
-- 어두운 테마 탭(`drawTopTabs`): 왼쪽 여백 10에서 폭 64씩, 글자만. 선택 = 글자 아래 강조색 밑줄(2px), 탭 줄 아래 창 폭의 선
-- 묶음(`beginSection`/`endSection`): 내용에 높이를 맞추는 자식 창. 밝은 테마는 흰 바탕 + 1px 테두리 + 모서리 8(카드), 카드 사이 8. 어두운 테마는 바탕·여백 없이 묶음 사이에 선
+- 탭(`drawNavTabs`): 높이 34, 간격 4, 아이콘 + 글자. 선택 = `selected` 바탕 + 왼쪽 강조색 막대(폭 3), 올림 = `frameHover`. 내용 맨 위에 지금 탭 이름(18px)
+- 묶음(`beginSection`/`endSection`): 내용에 높이를 맞추는 자식 창. `card` 바탕 + 1px 테두리 + 모서리 8(카드), 카드 사이 8
 - 줄(`beginRow`/`endRow`): 왼쪽에 이름과 작은 설명(12.5px, 줄바꿈), 오른쪽 끝에 위젯, 세로 가운데 맞춤. 위아래 여백 10, 둘째 줄부터 위에 `divider` 선
 - 위젯: 콤보는 기본 화살표 버튼 대신 펼침 선 아이콘, 슬라이더는 얇은 트랙(4px) + 원 손잡이(지름 14, step 단위) + 오른쪽 값 글자, 토글은 36×20 알약, 선택 버튼 묶음은 높이 28에 선택된 칸만 `selected` 바탕
 
@@ -127,7 +126,6 @@ public:
 | `ClickingGraphicsAndAdvancedTabs_SelectsThem` | 네 번째·다섯 번째 탭 클릭 → 그래픽·고급 |
 | `EveryTab_DrawsWithClipLoopSliders` | 모든 탭이 그려지고(ImGui 단언 없음), 클릭 없이는 동작 없음 |
 | `GraphicsTab_VsyncToggleEmitsAction` | 수직 동기화 스위치 클릭 → `SetVsync(false)` |
-| `DarkTheme_TopTabsSelectTabs` | 어두운 테마의 가로 탭 클릭 → 그래픽·모델·정보 |
 | `DarkTheme_EveryTabDrawsAndVsyncToggleEmitsAction` | 어두운 테마에서 모든 탭이 그려지고, 수직 동기화 스위치 클릭 → `SetVsync(false)` |
 
 앱 쪽 처리(적용·저장·입력 가로채기)는 `ApplicationTests`(app.md §5)

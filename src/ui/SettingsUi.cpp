@@ -22,9 +22,6 @@ constexpr float kWindowHeight = 420.0f;
 constexpr float kTitleHeight = 44.0f;
 constexpr float kNavWidth = 132.0f;  // 밝은 테마: 왼쪽 세로 탭
 constexpr float kNavTabHeight = 34.0f;
-constexpr float kTopTabHeight = 36.0f;  // 어두운 테마: 제목 아래 가로 탭
-constexpr float kTopTabWidth = 64.0f;
-constexpr float kTopTabLeft = 10.0f;
 constexpr float kLabelWidth = 72.0f;  // 모델 탭의 "이름 | 값" 이름 열
 constexpr float kIconSize = 16.0f;
 constexpr float kPetGap = 24.0f;       // 캐릭터와 창 사이
@@ -57,10 +54,6 @@ ImVec2 offset(ImVec2 a, float x, float y) {
 struct Layout {
     const Palette& p;
     float s;  // DPI 배율
-    // 밝은 테마: 묶음마다 흰 카드. 어두운 테마: 바탕 없이 줄 사이 선만
-    bool cards;
-    // 이 탭에서 시작한 묶음 수
-    int sections = 0;
     // 지금 묶음의 첫 줄 (위에 선을 긋지 않음)
     bool firstRow = true;
 };
@@ -75,23 +68,16 @@ void divider(const Layout& ui) {
                                         ui.p.divider, ui.s);
 }
 
-// 설정 묶음 시작. 높이는 내용에 맞춰짐. 안에서는 줄 간격을 0으로 두고 줄이 직접 여백을 넣음
+// 설정 묶음(카드) 시작. 높이는 내용에 맞춰짐. 안에서는 줄 간격을 0으로 두고 줄이 직접 여백을 넣음
 void beginSection(const char* id, Layout& ui) {
     const float s = ui.s;
-    if (!ui.cards && ui.sections > 0) {
-        divider(ui);
-    }
-    ++ui.sections;
     ui.firstRow = true;
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {8.0f * s, 0.0f});
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
-                        ui.cards ? ImVec2{12.0f * s, 2.0f * s} : ImVec2{0.0f, 0.0f});
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ui.cards ? ui.p.card : IM_COL32(0, 0, 0, 0));
-    ImGuiChildFlags flags = ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding;
-    if (ui.cards) {
-        flags |= ImGuiChildFlags_Borders;
-    }
-    ImGui::BeginChild(id, {0.0f, 0.0f}, flags,
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {12.0f * s, 2.0f * s});
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ui.p.card);
+    ImGui::BeginChild(id, {0.0f, 0.0f},
+                      ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding |
+                          ImGuiChildFlags_Borders,
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleColor();
     ImGui::PopStyleVar();
@@ -100,9 +86,7 @@ void beginSection(const char* id, Layout& ui) {
 void endSection(const Layout& ui) {
     ImGui::EndChild();
     ImGui::PopStyleVar();
-    if (ui.cards) {
-        gap(8.0f * ui.s);
-    }
+    gap(8.0f * ui.s);
 }
 
 // 줄 위: 둘째 줄부터 구분선, 그리고 위 여백
@@ -463,28 +447,20 @@ ImDrawData* SettingsUi::frame(float dt, core::SizeI display, const SettingsState
         const float s = scale_;
         const ImVec2 origin = ImGui::GetWindowPos();
         drawTitle(keepOpen);
-        float top = kTitleHeight * s;
-        if (dark_) {
-            // 어두운 테마: 제목 아래 가로 탭, 내용은 창 폭 전체
-            drawTopTabs();
-            top += kTopTabHeight * s;
-            ImGui::SetCursorPos({0.0f, top});
-        } else {
-            // 밝은 테마: 왼쪽 세로 탭, 오른쪽에 카드
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {8.0f * s, 10.0f * s});
-            ImGui::BeginChild("##tabs", {kNavWidth * s, ImGui::GetWindowHeight() - top},
-                              ImGuiChildFlags_AlwaysUseWindowPadding);
-            drawNavTabs();
-            ImGui::EndChild();
-            ImGui::PopStyleVar();
-            ImGui::SameLine(0.0f, 0.0f);
-        }
+        const float top = kTitleHeight * s;
+        // 왼쪽 세로 탭, 오른쪽에 카드. 밝은 테마와 어두운 테마는 색만 다름
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {8.0f * s, 10.0f * s});
+        ImGui::BeginChild("##tabs", {kNavWidth * s, ImGui::GetWindowHeight() - top},
+                          ImGuiChildFlags_AlwaysUseWindowPadding);
+        drawNavTabs();
+        ImGui::EndChild();
+        ImGui::PopStyleVar();
+        ImGui::SameLine(0.0f, 0.0f);
 
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
-                            dark_ ? ImVec2{16.0f * s, 4.0f * s} : ImVec2{12.0f * s, 4.0f * s});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {12.0f * s, 4.0f * s});
         ImGui::BeginChild("##content", {0.0f, ImGui::GetWindowHeight() - top},
                           ImGuiChildFlags_AlwaysUseWindowPadding);
-        if (!dark_) {
+        {
             // 카드 위에 지금 탭 이름
             const auto info = std::ranges::find(kTabs, tab_, &TabInfo::tab);
             ImGui::PushFont(nullptr, kTitleFontSize);
@@ -584,41 +560,9 @@ void SettingsUi::drawNavTabs() {
     ImGui::PopStyleVar();
 }
 
-// 어두운 테마의 가로 탭: 같은 폭의 글자 탭, 선택된 탭 아래 강조색 밑줄, 그 아래 창 폭의 선
-void SettingsUi::drawTopTabs() {
-    const Palette& p = palette(dark_);
-    const float s = scale_;
-    ImDrawList& list = *ImGui::GetWindowDrawList();
-    const ImVec2 origin = ImGui::GetWindowPos();
-    const float top = kTitleHeight * s;
-    const float width = kTopTabWidth * s;
-    const float height = kTopTabHeight * s;
-    for (std::size_t i = 0; i < kTabs.size(); ++i) {
-        const TabInfo& info = kTabs[i];
-        const float x = kTopTabLeft * s + width * static_cast<float>(i);
-        ImGui::SetCursorPos({x, top});
-        ImGui::PushID(static_cast<int>(info.tab));
-        if (ImGui::InvisibleButton("##tab", {width, height})) {
-            tab_ = info.tab;
-        }
-        ImGui::PopID();
-        const bool selected = tab_ == info.tab;
-        const ImVec2 text = ImGui::CalcTextSize(info.label);
-        const ImVec2 pos = offset(origin, x + (width - text.x) * 0.5f, top);
-        list.AddText(offset(pos, 0.0f, (height - text.y) * 0.5f),
-                     selected || ImGui::IsItemHovered() ? p.text : p.textSecondary, info.label);
-        if (selected) {
-            list.AddRectFilled(offset(pos, 0.0f, height - 2.0f * s), offset(pos, text.x, height),
-                               p.accent);
-        }
-    }
-    list.AddLine(offset(origin, 0.0f, top + height),
-                 offset(origin, ImGui::GetWindowWidth(), top + height), p.border, s);
-}
-
 void SettingsUi::drawModelTab(const SettingsState& state,
                               std::vector<SettingsAction>& actions) const {
-    Layout ui{palette(dark_), scale_, !dark_};
+    Layout ui{palette(dark_), scale_};
     const float s = scale_;
 
     beginSection("##info", ui);
@@ -652,7 +596,7 @@ void SettingsUi::drawModelTab(const SettingsState& state,
 
 void SettingsUi::drawMotionTab(const SettingsState& state,
                                std::vector<SettingsAction>& actions) const {
-    Layout ui{palette(dark_), scale_, !dark_};
+    Layout ui{palette(dark_), scale_};
     const float s = scale_;
     bool anyChoice = false;
     beginSection("##clips", ui);
@@ -721,7 +665,7 @@ void SettingsUi::drawMotionTab(const SettingsState& state,
 
 void SettingsUi::drawDisplayTab(const SettingsState& state,
                                 std::vector<SettingsAction>& actions) const {
-    Layout ui{palette(dark_), scale_, !dark_};
+    Layout ui{palette(dark_), scale_};
     beginSection("##size", ui);
     if (const std::optional<int> scale =
             sliderRow(ui, "크기", nullptr, "##scale", state.scalePercent, state.minScalePercent,
@@ -769,7 +713,7 @@ void SettingsUi::drawDisplayTab(const SettingsState& state,
 
 void SettingsUi::drawGraphicsTab(const SettingsState& state,
                                  std::vector<SettingsAction>& actions) const {
-    Layout ui{palette(dark_), scale_, !dark_};
+    Layout ui{palette(dark_), scale_};
     const float s = scale_;
 
     beginSection("##vsync", ui);
@@ -837,7 +781,7 @@ void SettingsUi::drawGraphicsTab(const SettingsState& state,
 
 void SettingsUi::drawAdvancedTab(const SettingsState& state,
                                  std::vector<SettingsAction>& actions) const {
-    Layout ui{palette(dark_), scale_, !dark_};
+    Layout ui{palette(dark_), scale_};
     const MovementSetting& m = state.movement;
     struct SliderInfo {
         const char* label;
@@ -879,7 +823,7 @@ void SettingsUi::drawAdvancedTab(const SettingsState& state,
 }
 
 void SettingsUi::drawAboutTab(const SettingsState& state) const {
-    Layout ui{palette(dark_), scale_, !dark_};
+    Layout ui{palette(dark_), scale_};
     const float s = scale_;
     beginSection("##about", ui);
     rowTop(ui);
