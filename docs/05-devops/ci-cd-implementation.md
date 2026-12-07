@@ -120,7 +120,6 @@ flowchart LR
 
 ```yaml
 on:
-  push: { branches: [main] }     # main에 머지된 결과도 검증
   pull_request:                   # 모든 PR
   workflow_dispatch:              # 수동 실행 버튼
 permissions: { contents: read }   # 최소 권한
@@ -129,6 +128,8 @@ concurrency:                      # 같은 브랜치의 이전 실행 취소
   cancel-in-progress: true
 ```
 
+main 푸시에서는 돌리지 않습니다. main은 PR과 아래 검사 다섯 개의 통과가 필수라(브랜치 보호), 병합 직후 같은 코드를 한 번 더 검사하는 중복이기 때문입니다. main 상태를 직접 확인하려면 Actions 탭에서 수동 실행합니다.
+
 ### 4.2 잡 구성
 
 ```mermaid
@@ -136,7 +137,7 @@ flowchart LR
     F["format<br/>Ubuntu · ~30초"] --> L["lint<br/>Ubuntu · ~2분"]
     F --> X["linux<br/>Ubuntu · ~2분"]
     F --> WD["windows (debug)<br/>Windows · ~5분"]
-    F --> WR["windows (release)<br/>Windows · ~5분<br/>→ zip 아티팩트"]
+    F --> WR["windows (release)<br/>Windows · ~5분<br/>zip 패키지까지"]
 ```
 
 | 잡 | 러너 | 하는 일 | 잡아내는 문제 | 요구사항 |
@@ -165,8 +166,9 @@ Ninja 생성기는 `cl.exe`와 Windows SDK 경로가 환경 변수에 있어야 
 
 | 아티팩트 | 조건 | 보관 |
 |---|---|---|
-| `TinyDeskPet-win64-<커밋 SHA>` (zip) | main 푸시·수동 실행에서 Windows Release 잡 성공 시 (PR에서는 만들지 않음) | 14일 |
 | `*-test-logs` | 잡 실패 시 | 7일 |
+
+배포 zip은 아티팩트로 올리지 않습니다. Release 잡이 패키지 단계까지 실행해 zip이 만들어지는지는 PR마다 확인하고, 실제 배포본은 릴리스 워크플로가 따로 만들어 GitHub Release에 올립니다.
 
 main에 들어온 커밋마다 실행해 볼 수 있는 zip이 남습니다. PR마다 쌓이던 zip은 쓰지 않아 없앴습니다.
 
@@ -211,7 +213,7 @@ sequenceDiagram
 - 결과는 저장소 **Security → Code scanning**에 표시됩니다.
 - **우리 코드만**: 빌드를 관찰하는 방식이라 빌드 때 내려받는 외부 라이브러리(`build/**/_deps`: ImGui, cgltf, ufbx, stb)까지 분석됩니다. 컴파일 언어에는 `paths-ignore`가 적용되지 않으므로, 분석 결과(SARIF)를 `upload: never`로 받아 `advanced-security/filter-sarif`로 `build/**`·`**/_deps/**`를 걸러낸 뒤 `upload-sarif`로 올립니다. 테스트(googletest)는 빌드하지 않습니다(`-DDESKPET_BUILD_TESTS=OFF`)
 - **보안 규칙만** (`queries: security-extended`): 예전 `security-and-quality`는 FIXME 주석·주석 처리된 코드 같은 스타일 지적이 대부분이었고(열린 경고 713개 중 688개가 외부 라이브러리, 25개가 우리 코드의 품질 지적, 보안 경고 0개), 코드 품질은 clang-tidy·컴파일러 경고(/W4 /WX)가 CI에서 이미 막습니다 (학습 노트 #43)
-- 실행 시점: main 푸시, 매주 월요일(새로 추가된 분석 규칙 적용), 수동. **PR에서는 돌리지 않습니다** — 필수 검사가 아니라 병합을 막지 못하고(자동 병합은 CI 필수 검사만 기다림), PR마다 Windows Release 빌드를 한 번 더 하는 중복이기 때문입니다.
+- 실행 시점: 매주 월요일(새로 추가된 분석 규칙 적용), 수동. **PR과 main 푸시에서는 돌리지 않습니다** — 필수 검사가 아니라 병합을 막지 못하고(자동 병합은 CI 필수 검사만 기다림), 그때마다 Windows Release 빌드를 8~14분 한 번 더 하는 중복이기 때문입니다. 새 코드의 경고는 늦어도 일주일 안에 Security 탭에 올라옵니다.
 - 공개 저장소라 무료입니다. 예전에는 비공개 기간에 분석을 건너뛰는 `visibility` 작업이 있었지만, 공개 전환 후 필요 없어 삭제했습니다 (학습 노트 #10).
 
 ## 7. `dependabot.yml` — 의존성 업데이트
@@ -219,9 +221,10 @@ sequenceDiagram
 | 대상 | 주기 | 동작 |
 |---|---|---|
 | GitHub Actions (`actions/checkout@v5` 등) | 매주 월요일 | 새 메이저 버전이 나오면 PR 1개로 묶어 생성 |
-| pip (`requirements-dev.txt`) | 매월 | clang-format/tidy의 **메이저** 업데이트는 무시 (포맷 결과가 바뀌므로 사람이 판단) |
 
 Dependabot PR도 일반 PR처럼 CI를 거치므로, 초록색이면 머지하면 됩니다.
+
+`requirements-dev.txt`(clang-format, clang-tidy)는 추적하지 않습니다. 메이저 버전이 바뀌면 포맷 결과가 달라져 사람이 판단해 올려야 하고, 같은 메이저 안에서는 더 나올 버전이 없어 PR이 생길 일이 없기 때문입니다.
 
 ## 8. 로컬 단계: pre-commit 훅
 

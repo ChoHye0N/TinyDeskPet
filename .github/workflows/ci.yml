@@ -1,16 +1,16 @@
 # =============================================================================
-# CI — 모든 PR과 main 푸시에서 코드가 "합쳐도 되는 상태"인지 검증합니다.
+# CI — 모든 PR에서 코드가 "합쳐도 되는 상태"인지 검증합니다.
+# main 푸시에서는 돌리지 않습니다: main은 PR과 이 검사들의 통과가 필수라, 병합 직후 같은 코드를
+# 한 번 더 검사하는 중복입니다.
 # 설명: docs/05-devops/ci-cd-implementation.md
 #
 #   format ─┬─> lint     (clang-tidy, Linux)
 #           ├─> linux    (GCC + ASan/UBSan, 플랫폼 독립 모듈 테스트)
-#           └─> windows  (MSVC Debug/Release 빌드·테스트, Release zip 아티팩트)
+#           └─> windows  (MSVC Debug/Release 빌드·테스트, Release는 zip 패키지까지)
 # =============================================================================
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:   # Actions 탭에서 수동 실행
 
@@ -144,15 +144,7 @@ jobs:
       - name: Configure, build, test${{ matrix.config == 'release' && ', package' || '' }}
         run: cmake --workflow --preset ci-windows-${{ matrix.config }}
 
-      # 배포 zip은 main에 들어온 빌드만 보관 (PR마다 쌓이는 아티팩트는 쓰지 않음)
-      - name: Upload package
-        if: matrix.config == 'release' && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v7
-        with:
-          name: TinyDeskPet-win64-${{ github.sha }}
-          path: build/ci-windows/package/*.zip
-          retention-days: 14
-          if-no-files-found: error
+      # 배포 zip은 아티팩트로 올리지 않습니다: 릴리스 워크플로가 따로 만들어 Release에 올립니다.
 
       - name: Upload test logs
         if: failure()
