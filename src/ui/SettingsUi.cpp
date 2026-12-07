@@ -772,10 +772,9 @@ void SettingsUi::drawGraphicsTab(const SettingsState& state,
     constexpr std::array<int, 4> kSamples = {1, 2, 4, 8};
     const auto msaaIndex =
         static_cast<std::size_t>(std::ranges::find(kSamples, state.msaa) - kSamples.begin());
-    if (const auto picked =
-            segmentedRow(ui, "안티에일리어싱", "높을수록 매끄럽고 GPU 부담이 늘어납니다",
-                         "##msaaPick", std::array<const char*, 4>{"끔", "2x", "4x", "8x"},
-                         msaaIndex)) {
+    if (const auto picked = segmentedRow(
+            ui, "안티에일리어싱", "높을수록 매끄럽고 GPU 부담이 늘어납니다", "##msaaPick",
+            std::array<const char*, 4>{"끔", "2x", "4x", "8x"}, msaaIndex)) {
         actions.push_back({SettingsAction::Kind::SetMsaa, 0, {}, kSamples[*picked], false});
     }
     endSection(ui);
@@ -848,8 +847,8 @@ void SettingsUi::drawAdvancedTab(const SettingsState& state,
     }};
     beginSection("##movement", ui);
     for (const SliderInfo& row : rows) {
-        if (const std::optional<int> value = sliderRow(ui, row.label, row.sub, row.id, row.value,
-                                                       row.min, row.max, row.step)) {
+        if (const std::optional<int> value =
+                sliderRow(ui, row.label, row.sub, row.id, row.value, row.min, row.max, row.step)) {
             actions.push_back({row.kind, 0, {}, *value, false});
         }
     }

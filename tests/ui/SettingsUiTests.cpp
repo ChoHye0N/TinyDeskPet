@@ -169,9 +169,9 @@ TEST(SettingsUi, GraphicsTab_VsyncToggleEmitsAction) {
     // 첫 카드의 스위치(폭 36, 높이 20): 오른쪽은 내용 여백 12 + 카드 여백 12 안쪽 (세로 스크롤
     // 막대 10이 생겨도 닿도록 5 더 안쪽). 위는 내용 여백 4, 탭 이름 18, 간격 8, 카드 여백 2, 줄
     // 여백 10 아래
-    const Vec2 toggle{static_cast<float>(rect.right) - 12.0f - 12.0f - 18.0f - 5.0f,
-                      static_cast<float>(rect.top) + kTitleHeight + 4.0f + 18.0f + 8.0f + 2.0f +
-                          10.0f + 16.0f};
+    const Vec2 toggle{
+        static_cast<float>(rect.right) - 12.0f - 12.0f - 18.0f - 5.0f,
+        static_cast<float>(rect.top) + kTitleHeight + 4.0f + 18.0f + 8.0f + 2.0f + 10.0f + 16.0f};
     const auto actions = click(ui, toggle, state);
     ASSERT_EQ(actions.size(), 1U);
     EXPECT_EQ(actions[0].kind, SettingsAction::Kind::SetVsync);
@@ -215,9 +215,9 @@ TEST(SettingsUi, DarkTheme_EveryTabDrawsAndVsyncToggleEmitsAction) {
     const auto rect = ui.windowRect();
     // 첫 줄 스위치: 내용 여백 16 안쪽 (스크롤 막대가 생겨도 닿도록 5 더 안쪽), 탭 아래 내용 여백 4,
     // 줄 여백 10 아래
-    const Vec2 toggle{static_cast<float>(rect.right) - 16.0f - 18.0f - 5.0f,
-                      static_cast<float>(rect.top) + kTitleHeight + kTopTabHeight + 4.0f + 10.0f +
-                          16.0f};
+    const Vec2 toggle{
+        static_cast<float>(rect.right) - 16.0f - 18.0f - 5.0f,
+        static_cast<float>(rect.top) + kTitleHeight + kTopTabHeight + 4.0f + 10.0f + 16.0f};
     const auto actions = click(ui, toggle, state);
     ASSERT_EQ(actions.size(), 1U);
     EXPECT_EQ(actions[0].kind, SettingsAction::Kind::SetVsync);
