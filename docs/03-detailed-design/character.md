@@ -224,5 +224,5 @@ if position.y >= ground:
 | ~~`TODO(M1)`~~ | ✅ 화면 경계: 좌우 벽 반사 (FR-17) |
 | ~~`TODO(M1)`~~ | ✅ 걷기(Walk) |
 | `TODO(M6)` | 앉기(Sit), 잠자기(Sleep) — 상태가 더 늘면 상태 패턴(State 클래스)으로 리팩터링 검토 |
-| `TODO(M4)` | `Pose`에 애니메이션 클립 이름·재생 시간, 표정 가중치 추가 |
-| `TODO(M6)` | 시선 목표(LookAt) 좌표 추가 |
+| ~~`TODO(M4)`~~ | ✅ 애니메이션 클립·표정: `Pose`에 넣지 않고 `anim` 모듈이 `Pose`(상태·시간·`actionSerial`)를 보고 정함 ([anim.md](anim.md)) |
+| ~~`TODO(M6)`~~ | ✅ 시선 목표(LookAt): `Pose`에 넣지 않고 `app`이 커서 위치로 계산 (`Application::lookTarget`) |

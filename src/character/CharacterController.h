@@ -55,8 +55,6 @@ struct Pose {
     float time = 0.0f;    // 누적 시간 (s). 애니메이션 주기 동작의 위상
     // interact()마다 1씩 늘어남. 같은 상태에서 다시 시작했음을 애니메이션이 알 수 있게
     std::uint32_t actionSerial = 0;
-    // TODO(M4): 애니메이션 클립, 표정 가중치
-    // TODO(M6): 시선 목표 좌표
 };
 
 class CharacterController {

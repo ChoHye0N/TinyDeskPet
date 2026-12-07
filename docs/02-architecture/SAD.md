@@ -3,8 +3,8 @@
 | 항목 | 내용 |
 |---|---|
 | 문서 ID | DP-SAD-001 |
-| 버전 | 0.1.0 |
-| 상태 | 승인 (M0 기준선) |
+| 버전 | 0.6.0 |
+| 상태 | 승인 (1.4.0 기준) |
 | 관련 문서 | [SRS](../01-requirements/SRS.md), [ADR 목록](adr/README.md), [상세 설계](../03-detailed-design/README.md) |
 
 ### 변경 이력
@@ -16,6 +16,7 @@
 | 0.3.0 | 2026-10-01 | M1: 던지기·경계·걷기, 트레이, 단일 인스턴스, DPI, Present 생략, 위치 저장. DEBT-01·02 해소 |
 | 0.4.0 | 2026-10-01 | `model` 다중 형식(VRM/glTF, PMX, FBX)과 휴머노이드 본 통일 (ADR-0009) |
 | 0.5.0 | 2026-10-01 | `anim` 모듈: 코드로 계산하는 휴머노이드 동작, GPU 스키닝, 표정 (ADR-0010) |
+| 0.6.0 | 2026-12-07 | 1.4.0 기준으로 갱신: 화면 전체 오버레이(ADR-0011), 작업 스레드 모델 로딩, `ui` 모듈(ADR-0016), 렌더 패스(3D 영역·MSAA·실루엣 외곽선·ImGui), 빌드 타깃 그래프, ADR 0008~0017 |
 
 ---
 
@@ -29,11 +30,11 @@
 
 | 순위 | 품질 속성 | 의미 | 이를 위한 결정 |
 |---|---|---|---|
-| 1 | 성능 | 상주 프로그램이므로 CPU·메모리를 거의 쓰지 않아야 함 | DirectComposition 합성, 캐릭터 크기의 작은 창, VSync 동기화 |
+| 1 | 성능 | 상주 프로그램이므로 CPU·메모리를 거의 쓰지 않아야 함 | DirectComposition 합성, 3D·MSAA는 캐릭터 영역 크기로만 그림, 장면이 같으면 Present 생략, VSync 동기화 |
 | 2 | 테스트 용이성 | 그래픽·OS 없이 로직을 검증할 수 있어야 함 | 플랫폼/렌더러를 인터페이스로 분리하고 의존성 주입 |
 | 3 | 이식성 | 나중에 macOS(Metal) 백엔드를 추가할 수 있어야 함 | 플랫폼 독립 모듈은 Win32 헤더 금지 |
 | 4 | 확장성 | 플레이스홀더 → VRM 3D로 바꿀 때 상위 코드 변경 최소화 | 렌더 패스 구조, 렌더러는 `RenderScene` 데이터만 받음 |
-| 5 | 학습 가치 | DirectX 파이프라인을 직접 다룸 | 엔진·UI 프레임워크 미사용 |
+| 5 | 학습 가치 | DirectX 파이프라인을 직접 다룸 | 엔진 미사용 (설정 창만 Dear ImGui, ADR-0016) |
 
 ## 3. 시스템 컨텍스트
 
@@ -146,8 +147,11 @@ classDiagram
         -unique_ptr~IWindow~ window_
         -unique_ptr~IRenderer~ renderer_
         -CharacterController character_
+        -ProceduralAnimator animator_
+        -SettingsUi settingsUi_
         -FixedTimestep timestep_
         +run() int
+        +loadModelAsync(path)
         +requestQuit()
     }
     class IWindow {
@@ -155,7 +159,8 @@ classDiagram
         +create(WindowDesc) bool
         +pollEvents(vector~Event~) void
         +setPosition(PointI) void
-        +workArea() RectI
+        +setSize(SizeI) void
+        +workAreaAt(PointI) RectI
         +setClickThrough(bool) void
         +cursorPosition() PointI
         +showContextMenu(items, PointI) int
@@ -166,6 +171,7 @@ classDiagram
         +initialize(void*, SizeI, RendererOptions) bool
         +render(RenderScene) FrameResult
         +resize(SizeI) void
+        +sampleAlpha(PointI) AlphaSample
         +shutdown() void
     }
     class CharacterController {
@@ -178,7 +184,9 @@ classDiagram
     }
     class Win32Window
     class D3D11Renderer {
-        -vector~unique_ptr~IRenderPass~~ passes_
+        -vector~unique_ptr~IRenderPass~~ scenePasses_
+        -vector~unique_ptr~IRenderPass~~ overlayPasses_
+        -SilhouettePass silhouette_
         -handleDeviceLost() bool
     }
     class IRenderPass {
@@ -188,9 +196,9 @@ classDiagram
         +release()
     }
     class PlaceholderPass
-    class MeshPass {
-        <<M2 이후 구현>>
-    }
+    class MeshPass
+    class ImGuiPass
+    class SilhouettePass
 
     Application o-- IWindow
     Application o-- IRenderer
@@ -200,16 +208,20 @@ classDiagram
     D3D11Renderer *-- IRenderPass
     IRenderPass <|.. PlaceholderPass
     IRenderPass <|.. MeshPass
+    IRenderPass <|.. ImGuiPass
+    D3D11Renderer *-- SilhouettePass
 ```
 
 ## 6. 런타임 구조
 
 ### 6.1 스레딩 모델
 
-M0는 **단일 스레드**입니다. 하나의 스레드가 메시지 처리 → 업데이트 → 렌더링 → Present를 반복합니다.
+**메인 스레드 하나 + 모델 로딩용 작업 스레드**입니다. 메인 스레드가 메시지 처리 → 업데이트 → 렌더링 → Present를 반복합니다.
 
-- 이유: Win32 창은 생성한 스레드에서만 메시지를 받고, D3D11 즉시 컨텍스트는 스레드 안전하지 않습니다. 작은 펫 하나에 멀티스레드는 복잡도 대비 이득이 없습니다.
-- 확장 계획: M3에서 VRM/텍스처 로딩을 **작업 스레드**로 분리합니다. 로딩 결과는 큐로 메인 스레드에 넘기고, GPU 리소스 생성은 메인 스레드에서 합니다 (ID3D11Device는 스레드 안전하므로 작업 스레드에서 생성하는 것도 선택 가능).
+- 메인 스레드 하나인 이유: Win32 창은 생성한 스레드에서만 메시지를 받고, D3D11 즉시 컨텍스트는 스레드 안전하지 않습니다. 작은 펫 하나에 멀티스레드는 복잡도 대비 이득이 없습니다.
+- 작업 스레드(`std::async`)가 하는 일: 모델 파일 읽기, 텍스처 CPU 준비(디코딩·여백 채우기), 자세 경계 상자 계산. 클립을 바꿨을 때의 경계 상자 재계산과 텍스처 다시 준비도 같은 경로를 씁니다.
+- 결과는 `std::future`(`pendingModel_`)로 받고, 메인 스레드가 매 프레임 준비됐는지만 확인해 다음 프레임에 교체합니다. GPU 리소스 생성은 메인 스레드에서 합니다. 작업은 한 번에 하나만 돌고, 소멸자가 끝나길 기다립니다.
+- 스레드 사이에 공유하는 것: 로그 싱크(뮤텍스), 텍스처 여백 채우기 방식(`std::atomic`). 자세한 규칙: [app.md](../03-detailed-design/app.md)
 
 ### 6.2 시작 시퀀스
 
@@ -226,16 +238,17 @@ sequenceDiagram
     Cfg-->>Main: AppConfig (+경고 목록)
     Main->>Main: 로그 싱크·레벨 설정
     Main->>App: Application(config, window, renderer)
+    Main->>App: 로더·설정 쓰기 함수 주입, loadModelAsync(모델 경로)
+    Note over App: 모델은 작업 스레드에서 읽음 (§6.1)
     Main->>App: run()
-    App->>Win: create(WindowDesc)
+    App->>Win: workAreaAt(저장된 위치)
+    App->>Win: create(WindowDesc) — 작업 영역 전체를 덮는 오버레이 창
     Win-->>App: true
     App->>Rnd: initialize(hwnd, size, options)
     Note over Rnd: D3D11 디바이스 → 컴포지션 스왑체인<br/>→ DComp 타깃/비주얼 → 렌더 패스 생성
     Rnd-->>App: true
-    App->>Win: workArea()
-    App->>App: resetCharacterPosition()<br/>(오른쪽 아래, 바닥 위)
-    App->>Win: setClickThrough(커서 아래 알파 기준)
-    App->>Win: show()
+    App->>App: 저장된 위치 복원 또는 resetCharacterPosition()<br/>(오른쪽 아래, 바닥 위)
+    App->>Win: show(), showTrayIcon()
     App->>App: 메인 루프 진입
 ```
 
@@ -254,16 +267,21 @@ sequenceDiagram
     loop 매 프레임 (종료 요청 전까지)
         App->>Win: pollEvents(events)
         Win-->>App: [PointerDown, PointerMove, ...]
-        App->>Chr: onPointerXxx(...) 로 이벤트 전달
+        App->>Chr: onPointerXxx(...) 로 이벤트 전달 (설정 창 위의 입력은 설정 창으로)
+        App->>App: applyLoadedModel() — 작업 스레드 결과가 있으면 교체
         App->>App: steps = timestep.advance(frameDelta)
+        App->>App: refreshGround(), updateWalls() — 바닥(작업 표시줄·다른 창 위)과 좌우 벽
         loop steps 회 (보통 0~2회)
             App->>Chr: update(1/60초)
         end
-        App->>Win: setPosition(발 위치 → 창 좌상단 변환)
-        App->>App: scene = buildScene(character.pose())
+        App->>Win: updateOverlay() — 발이 다른 모니터로 갔으면 오버레이 창을 옮김
+        App->>App: updateAnimation() — 자세·표정·흔들림 → 스킨 행렬
+        App->>App: scene = buildScene() (+ 설정 창이 열려 있으면 ImGui 그리기 데이터)
         App->>Rnd: render(scene)
-        Note over Rnd: Clear(투명) → 렌더 패스들 → Present(VSync)<br/>Present가 다음 VSync까지 대기 → CPU 휴식
+        Note over Rnd: 장면이 같으면 Skipped (Present 생략)<br/>아니면 Clear(투명) → 렌더 패스들 → Present(VSync)
         Rnd-->>App: FrameResult
+        App->>Win: setClickThrough(커서 아래 픽셀 알파 기준)
+        Note over App: Skipped면 이벤트를 기다리며 쉼.<br/>숨김 중에는 갱신·렌더링 없이 이벤트만 기다림
     end
 ```
 
@@ -288,7 +306,7 @@ sequenceDiagram
     Win-->>App: PointerMove(p)
     App->>Chr: onPointerMove(p)
     Note over Chr: 4px 이상 움직임 → Dragged<br/>발 위치 = 커서 + 잡은 오프셋
-    App->>Win: setPosition(...) — 창이 커서를 따라감
+    Note over App: 창은 그대로, 캐릭터가 오버레이 창 안에서 커서를 따라감
     U->>Win: 버튼 놓음 (WM_LBUTTONUP)
     Win->>Win: ReleaseCapture()
     Win-->>App: PointerUp(p)
@@ -296,7 +314,6 @@ sequenceDiagram
     Note over Chr: 바닥보다 위 → Airborne
     loop 바닥에 닿을 때까지
         App->>Chr: update(dt) — 중력 가속
-        App->>Win: setPosition(...)
     end
     Note over Chr: 바닥 도달 → Idle + 착지 반동
 ```
@@ -374,17 +391,20 @@ flowchart LR
 
 ### 7.2 렌더 패스 구조
 
-렌더러는 등록된 패스를 순서대로 실행합니다. M0에는 `PlaceholderPass` 하나만 있습니다.
+렌더러는 패스를 **장면 패스**(3D)와 **오버레이 패스**(2D) 두 묶음으로 나눠, 등록된 순서대로 실행합니다.
 
 ```mermaid
 flowchart LR
-    Begin["프레임 시작<br/>RTV Clear(0,0,0,0)"] --> Mesh["MeshPass<br/>(M2~: D3D11 3D)"]
-    Mesh --> Overlay["PlaceholderPass / DebugOverlay<br/>(Direct2D)"]
+    Begin["프레임 시작<br/>RTV Clear(0,0,0,0)<br/>(지난 영역만)"] --> Mesh["MeshPass<br/>장면 영역 크기 텍스처<br/>(MSAA면 resolve)"]
+    Mesh --> Copy["프레임으로 옮김<br/>복사 또는 SilhouettePass<br/>(바깥 테두리 외곽선)"]
+    Copy --> Overlay["PlaceholderPass (Direct2D)<br/>→ ImGuiPass (설정 창)"]
     Overlay --> Present["Present(VSync)"]
-    style Mesh stroke-dasharray: 5 5
 ```
 
-- 3D 패스(D3D11)를 먼저, 2D 오버레이(Direct2D)를 나중에 그립니다. 두 API는 같은 D3D11 디바이스와 백버퍼를 공유합니다.
+- 3D는 화면 전체가 아니라 `RenderScene::sceneRegion` 크기의 텍스처에 그린 뒤 프레임의 그 자리로 옮깁니다. 화면 전체 MSAA는 지우기·resolve 비용이 화면 넓이에 비례하기 때문입니다 ([ADR-0011](adr/0011-fullscreen-overlay.md)).
+- `MeshPass`는 MToon 툰 셰이딩과 반전 헐 외곽선을 그립니다 ([ADR-0012](adr/0012-mtoon-linear-color.md)). 외곽선 방식이 "외곽만"이면 옮기는 단계에서 `SilhouettePass`가 캐릭터 바깥 테두리에만 선을 그립니다 ([ADR-0017](adr/0017-silhouette-outline-and-auto.md)).
+- 2D 오버레이는 3D를 옮긴 뒤에 프레임에 직접 그립니다. 모델이 없을 때의 플레이스홀더(Direct2D), 그 위에 설정 창(Dear ImGui, [ADR-0016](adr/0016-imgui-settings-window.md)) 순서입니다. 모두 같은 D3D11 디바이스와 백버퍼를 공유합니다.
+- 장면(`RenderScene`)이 직전 프레임과 같으면 아무것도 그리지 않고 Present도 생략합니다.
 - 패스는 디바이스 종속 리소스를 가지므로 디바이스 손실 시 `release()` → `create()`로 다시 만들어집니다.
 
 ## 8. 좌표계
@@ -392,23 +412,26 @@ flowchart LR
 ```mermaid
 flowchart TB
     subgraph Screen["화면 좌표계 (물리 픽셀, 원점 = 주 모니터 좌상단, y는 아래로 증가)"]
-        subgraph Window["창 (크기 W×H)"]
-            Body(("캐릭터"))
-            Feet["● 발 위치 = 창 하단 중앙"]
+        subgraph Window["오버레이 창 = 발이 있는 모니터의 작업 영역"]
+            subgraph Box["캐릭터 상자 (크기 W×H)"]
+                Body(("캐릭터"))
+                Feet["● 발 위치 = 상자 하단 중앙"]
+            end
         end
-        Ground["━━━━ 바닥 y = 작업 영역 하단 ━━━━"]
+        Ground["━━━━ 바닥 y = 작업 영역 하단 또는 다른 창의 윗변 ━━━━"]
     end
 ```
 
 | 값 | 좌표계 | 소유자 |
 |---|---|---|
 | 캐릭터 발 위치 (`CharacterController::position`) | 화면 좌표, float | character |
-| 창 좌상단 | 화면 좌표, int | platform |
-| 렌더링 좌표 (`RenderScene`) | 창 내부 좌표 (0,0 = 창 좌상단) | renderer |
+| 오버레이 창 (`Application::overlay_`) | 화면 좌표, int | app (창 이동·크기는 platform) |
+| 캐릭터 상자 (`Application::characterRect`) | 화면 좌표, int | app |
+| 렌더링 좌표 (`RenderScene`) | 오버레이 창 내부 좌표 (0,0 = 창 좌상단) | renderer |
 
-변환 규칙: `창 좌상단 = (round(발.x − W/2), round(발.y − H))`. 이 변환은 `app`이 담당합니다.
+변환 규칙: `상자 좌상단 = (round(발.x − W/2), round(발.y − H))`, 창 내부 좌표는 여기서 오버레이 창 좌상단을 뺀 값입니다. 카메라는 상자를 화면 전체로 보고 맞추고, 투영한 클립 좌표를 상자가 오버레이 안에서 차지하는 자리로 옮깁니다(`boxToOverlay`). 뷰포트를 상자로 줄이지 않으므로 상자 밖으로 나간 머리카락·팔도 잘리지 않습니다. 이 변환은 `app`이 담당합니다 ([ADR-0011](adr/0011-fullscreen-overlay.md)).
 
-- 프로세스는 **Per-Monitor DPI Aware V2**로 실행되어 모든 좌표가 물리 픽셀입니다. 고해상도 모니터에서 캐릭터 크기 보정은 M1 과제입니다.
+- 프로세스는 **Per-Monitor DPI Aware V2**로 실행되어 모든 좌표가 물리 픽셀입니다. 상자 크기는 설정 크기 × DPI 배율 × 사용자 배율입니다.
 
 ## 9. 오류 처리와 로깅 정책
 
@@ -427,9 +450,17 @@ flowchart TB
 
 CMake 타깃 의존 그래프입니다. 점선 타깃은 Windows에서만 빌드됩니다.
 
+서드파티 타깃(cgltf·ufbx·stb, Dear ImGui)은 우리 경고 옵션을 적용하지 않는 별도 타깃입니다.
+
 ```mermaid
 flowchart BT
     core["deskpet_core<br/>(STATIC)"]
+    model["deskpet_model<br/>(STATIC)"]
+    anim["deskpet_anim<br/>(STATIC)"]
+    ui["deskpet_ui<br/>(STATIC)"]
+    thirdparty["deskpet_model_thirdparty<br/>(cgltf · ufbx · stb)"]
+    imgui["deskpet_imgui<br/>(Dear ImGui)"]
+    imguidx["deskpet_imgui_dx11<br/>(ImGui D3D11 백엔드)"]
     character["deskpet_character<br/>(STATIC)"]
     papi["deskpet_platform_api<br/>(INTERFACE)"]
     rapi["deskpet_renderer_api<br/>(INTERFACE)"]
@@ -439,20 +470,32 @@ flowchart BT
     exe["TinyDeskPet.exe<br/>(WIN32 실행 파일)"]
     tests["deskpet_tests<br/>(GoogleTest)"]
 
+    model --> core
+    model --> thirdparty
+    anim --> model
+    ui --> core
+    ui --> imgui
+    imguidx --> imgui
     character --> core
     papi --> core
     rapi --> core
+    rapi --> model
     app --> character
+    app --> model
+    app --> anim
+    app --> ui
     app --> papi
     app --> rapi
     win32 --> papi
     d3d11 --> rapi
+    d3d11 --> imguidx
     exe --> app
     exe --> win32
     exe --> d3d11
     tests --> app
 
     style win32 stroke-dasharray: 5 5
+    style imguidx stroke-dasharray: 5 5
     style d3d11 stroke-dasharray: 5 5
     style exe stroke-dasharray: 5 5
 ```
@@ -462,8 +505,8 @@ flowchart BT
 릴리스 산출물은 설치가 필요 없는 zip입니다 (NFR-USE-01).
 
 ```
-TinyDeskPet-0.1.0-win64.zip
-└── TinyDeskPet-0.1.0-win64/
+TinyDeskPet-<버전>-win64.zip
+└── TinyDeskPet-<버전>-win64/
     ├── bin/
     │   ├── TinyDeskPet.exe    ← 버전 정보 리소스 포함, MSVC 런타임 정적 링크
     │   └── deskpet.ini        ← 기본 설정 (주석 포함)
@@ -481,7 +524,7 @@ TinyDeskPet-0.1.0-win64.zip
 |---|---|---|---|
 | RISK-01 | GPU 드라이버 리셋 시 DComp 창이 사라짐 | 펫이 조용히 사라짐 | 디바이스 손실 복구 구현 (FR-33) |
 | RISK-02 | ~~`SetWindowRgn`의 도형 영역은 캐릭터 실루엣과 정확히 일치하지 않음~~ | 해결: 커서 아래 픽셀 알파로 `WS_EX_TRANSPARENT`를 켜고 끔 (FR-04) |
-| RISK-03 | 단일 스레드에서 큰 VRM 로딩 시 프레임 멈춤 | 시작 시 잠깐 멈춤 | M3에서 작업 스레드 로딩 |
+| RISK-03 | ~~단일 스레드에서 큰 VRM 로딩 시 프레임 멈춤~~ | 해결: 작업 스레드 로딩 (§6.1). 렌더 스레드가 멈추는 시간 0.7초 → 4ms | — |
 | RISK-04 | Direct3D 디버그 레이어는 "그래픽 도구" 선택적 기능이 설치되어야 동작 | Debug 빌드 디바이스 생성 실패 | 디버그 플래그 실패 시 플래그 없이 재시도 |
 | ~~DEBT-01~~ | ✅ 해소 (M1): 창 크기 × DPI 배율, `WM_DPICHANGED` 처리 | 사용성 | — |
 | ~~DEBT-02~~ | ✅ 해소 (M1): 장면이 같으면 Present 생략 + 이벤트 대기 | 전력 소모 | — |
@@ -497,3 +540,13 @@ TinyDeskPet-0.1.0-win64.zip
 | [0005](adr/0005-vrm-over-live2d.md) | 캐릭터 포맷으로 VRM 채택 |
 | [0006](adr/0006-cmake-presets-ninja.md) | CMake Presets + Ninja Multi-Config 빌드 |
 | [0007](adr/0007-github-actions-ci.md) | GitHub Actions 기반 CI/CD, Linux에서 이식 가능 모듈 검증 |
+| [0008](adr/0008-vrm-before-interaction.md) | VRM 모델 표시를 M1 상호작용보다 먼저 진행 |
+| [0009](adr/0009-multiple-model-formats.md) | VRM 외에 PMX·FBX 모델 형식 지원 |
+| [0010](adr/0010-procedural-animation.md) | 코드로 계산하는 휴머노이드 애니메이션과 GPU 스키닝 |
+| [0011](adr/0011-fullscreen-overlay.md) | 화면 전체 오버레이 창 + 픽셀 단위 클릭 통과 |
+| [0012](adr/0012-mtoon-linear-color.md) | MToon 셰이딩과 선형 색공간 (셰이더에서 sRGB 변환) |
+| [0013](adr/0013-motion-clip-retargeting.md) | 모션 파일 재생 — 월드 델타로 통일한 리타기팅 (대체됨: ADR-0014) |
+| [0014](adr/0014-motion-clip-extensions.md) | 모션 클립 확장 — 손가락·비휴머노이드 본·엉덩이 이동·반복 구간 |
+| [0015](adr/0015-plain-gltf-humanoid-and-clip-selection.md) | 일반 glTF의 본 이름 매핑, 소품 메시 버리기, 파일 안 애니메이션 고르기 |
+| [0016](adr/0016-imgui-settings-window.md) | Dear ImGui 설정 창 |
+| [0017](adr/0017-silhouette-outline-and-auto.md) | 외곽선 자동 선택과 화면 실루엣 외곽선 |

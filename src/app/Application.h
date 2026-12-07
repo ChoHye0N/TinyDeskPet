@@ -178,18 +178,17 @@ private:
     // 설정 창 (ApplicationSettings.cpp)
     [[nodiscard]] ImDrawData* updateSettings(float dt);  // 닫혀 있으면 nullptr
     [[nodiscard]] ui::SettingsState settingsState() const;
-    [[nodiscard]] renderer::RendererOptions rendererOptions()
-        const;  // config_.renderer (자동은 정함)
+    // config_.renderer (자동은 정함)
+    [[nodiscard]] renderer::RendererOptions rendererOptions() const;
     [[nodiscard]] core::OutlineMode effectiveOutline() const;  // 자동 → 모델 지정·외곽만
-    void applyMovement();
+    void applyMovement();  // config_.character → 캐릭터 물리·걷기 (실행 중 변경)
     void setTexturePadding(int number);
-    void setLoopStart(std::size_t motion,
-                      float value);  // config_.character → 캐릭터 물리·걷기 (실행 중 변경)
+    void setLoopStart(std::size_t motion, float value);
     void refreshClipChoices();  // 모델 파일 안 애니메이션 목록 (모델이 바뀌면)
+    // 클립이 바뀜 → 작업 스레드에서 자세 경계 상자 다시 계산
     void refreshAnimationAsync();
-    void retextureAsync(
-        core::TexturePadding padding);  // 여백 채우기 변경 → 텍스처만 다시 준비  // 클립이 바뀜 →
-                                        // 작업 스레드에서 자세 경계 상자 다시 계산
+    // 여백 채우기 변경 → 텍스처만 다시 준비
+    void retextureAsync(core::TexturePadding padding);
     void writeSettings(const std::vector<core::IniValue>& values) const;
 
     // 설정 창이 ImGui 컨텍스트를 소유하고 렌더러 백엔드가 그 컨텍스트를 씀 → 렌더러보다 먼저
