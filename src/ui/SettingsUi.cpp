@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <format>
 #include <imgui.h>
 #include <optional>
 #include <string>
@@ -16,15 +17,23 @@ namespace deskpet::ui {
 namespace {
 
 // 크기는 96 DPI 기준 px (scale_을 곱해 씀)
-constexpr float kWindowWidth = 540.0f;
-constexpr float kWindowHeight = 360.0f;
+constexpr float kWindowWidth = 560.0f;
+constexpr float kWindowHeight = 420.0f;
 constexpr float kTitleHeight = 44.0f;
-constexpr float kTabWidth = 120.0f;
-constexpr float kTabHeight = 34.0f;
-constexpr float kLabelWidth = 108.0f;  // 내용 탭의 "이름 | 값" 이름 열
+constexpr float kNavWidth = 132.0f;  // 밝은 테마: 왼쪽 세로 탭
+constexpr float kNavTabHeight = 34.0f;
+constexpr float kTopTabHeight = 36.0f;  // 어두운 테마: 제목 아래 가로 탭
+constexpr float kTopTabWidth = 64.0f;
+constexpr float kTopTabLeft = 10.0f;
+constexpr float kLabelWidth = 72.0f;  // 모델 탭의 "이름 | 값" 이름 열
 constexpr float kIconSize = 16.0f;
 constexpr float kPetGap = 24.0f;       // 캐릭터와 창 사이
 constexpr float kScreenMargin = 8.0f;  // 화면 가장자리와 창 사이
+constexpr float kToggleWidth = 36.0f;
+constexpr float kToggleHeight = 20.0f;
+constexpr float kSegmentHeight = 28.0f;
+constexpr float kSliderHeight = 22.0f;
+constexpr float kValueWidth = 52.0f;  // 슬라이더 오른쪽 값 글자 칸
 
 struct TabInfo {
     SettingsTab tab;
@@ -40,52 +49,176 @@ constexpr std::array<TabInfo, 6> kTabs = {{
     {SettingsTab::About, Icon::Info, "정보"},
 }};
 
-constexpr float kValueWidth = 56.0f;  // 슬라이더 오른쪽 값 글자 칸
-
 ImVec2 offset(ImVec2 a, float x, float y) {
     return {a.x + x, a.y + y};
 }
 
-// 왼쪽에 이름(보조 글자색), 그 뒤 같은 줄 kLabelWidth 위치에서 값이 시작
-void rowLabel(const char* label, float scale) {
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextDisabled("%s", label);
-    ImGui::SameLine(kLabelWidth * scale);
+// 내용 탭을 그리는 동안의 배치 상태
+struct Layout {
+    const Palette& p;
+    float s;  // DPI 배율
+    // 밝은 테마: 묶음마다 흰 카드. 어두운 테마: 바탕 없이 줄 사이 선만
+    bool cards;
+    // 이 탭에서 시작한 묶음 수
+    int sections = 0;
+    // 지금 묶음의 첫 줄 (위에 선을 긋지 않음)
+    bool firstRow = true;
+};
+
+void gap(float height) {
+    ImGui::Dummy({0.0f, height});
+}
+
+void divider(const Layout& ui) {
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    ImGui::GetWindowDrawList()->AddLine(pos, offset(pos, ImGui::GetContentRegionAvail().x, 0.0f),
+                                        ui.p.divider, ui.s);
+}
+
+// 설정 묶음 시작. 높이는 내용에 맞춰짐. 안에서는 줄 간격을 0으로 두고 줄이 직접 여백을 넣음
+void beginSection(const char* id, Layout& ui) {
+    const float s = ui.s;
+    if (!ui.cards && ui.sections > 0) {
+        divider(ui);
+    }
+    ++ui.sections;
+    ui.firstRow = true;
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {8.0f * s, 0.0f});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
+                        ui.cards ? ImVec2{12.0f * s, 2.0f * s} : ImVec2{0.0f, 0.0f});
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ui.cards ? ui.p.card : IM_COL32(0, 0, 0, 0));
+    ImGuiChildFlags flags = ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding;
+    if (ui.cards) {
+        flags |= ImGuiChildFlags_Borders;
+    }
+    ImGui::BeginChild(id, {0.0f, 0.0f}, flags,
+                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
+}
+
+void endSection(const Layout& ui) {
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    if (ui.cards) {
+        gap(8.0f * ui.s);
+    }
+}
+
+// 줄 위: 둘째 줄부터 구분선, 그리고 위 여백
+void rowTop(Layout& ui) {
+    if (!ui.firstRow) {
+        divider(ui);
+    }
+    ui.firstRow = false;
+    gap(10.0f * ui.s);
+}
+
+void rowBottom(const Layout& ui) {
+    gap(10.0f * ui.s);
+}
+
+struct Row {
+    float left;
+    float bottom;
+};
+
+// 한 줄: 왼쪽에 이름(+ 작은 설명, 줄바꿈), 오른쪽 끝에 control 크기의 위젯 자리. 이름과 위젯은
+// 세로 가운데를 맞춤. 돌아오면 커서가 위젯 자리에 있음 → 위젯을 그린 뒤 endRow
+Row beginRow(Layout& ui, const char* label, const char* sub, ImVec2 control) {
+    const float s = ui.s;
+    rowTop(ui);
+    const float left = ImGui::GetCursorPosX();
+    const float top = ImGui::GetCursorPosY();
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const float textWidth = std::max(avail - control.x - 12.0f * s, 40.0f * s);
+    const float labelHeight = ImGui::GetFontSize();
+    float subHeight = 0.0f;
+    if (sub != nullptr) {
+        ImGui::PushFont(nullptr, kSmallFontSize);
+        subHeight = ImGui::CalcTextSize(sub, nullptr, false, textWidth).y + 2.0f * s;
+        ImGui::PopFont();
+    }
+    const float textHeight = labelHeight + subHeight;
+    const float height = std::max(textHeight, control.y);
+    const float textTop = top + (height - textHeight) * 0.5f;
+    ImGui::SetCursorPos({left, textTop});
+    ImGui::TextUnformatted(label);
+    if (sub != nullptr) {
+        ImGui::SetCursorPos({left, textTop + labelHeight + 2.0f * s});
+        ImGui::PushFont(nullptr, kSmallFontSize);
+        ImGui::PushTextWrapPos(left + textWidth);
+        ImGui::TextDisabled("%s", sub);
+        ImGui::PopTextWrapPos();
+        ImGui::PopFont();
+    }
+    ImGui::SetCursorPos({left + avail - control.x, top + (height - control.y) * 0.5f});
+    return {left, top + height};
+}
+
+void endRow(const Layout& ui, Row row) {
+    ImGui::SetCursorPos({row.left, row.bottom});
+    rowBottom(ui);
+}
+
+// 작은 보조 글자 (줄바꿈)
+void smallText(const char* text) {
+    ImGui::PushFont(nullptr, kSmallFontSize);
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextDisabled("%s", text);
+    ImGui::PopTextWrapPos();
+    ImGui::PopFont();
 }
 
 void infoRow(const char* label, const std::string& value, float scale) {
     if (value.empty()) {
         return;
     }
+    gap(6.0f * scale);
+    const float left = ImGui::GetCursorPosX();
     ImGui::TextDisabled("%s", label);
-    ImGui::SameLine(kLabelWidth * scale);
+    ImGui::SameLine(left + kLabelWidth * scale);
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextUnformatted(value.c_str());
     ImGui::PopTextWrapPos();
 }
 
 // 켜기/끄기 스위치 (ImGui 체크박스 대신). 눌리면 true
-bool toggle(const char* id, bool on, const Palette& p, float scale) {
-    const ImVec2 size{36.0f * scale, 20.0f * scale};
+bool toggle(const char* id, bool on, const Layout& ui) {
+    const Palette& p = ui.p;
+    const ImVec2 size{kToggleWidth * ui.s, kToggleHeight * ui.s};
     const ImVec2 pos = ImGui::GetCursorScreenPos();
     const bool clicked = ImGui::InvisibleButton(id, size);
     ImDrawList& list = *ImGui::GetWindowDrawList();
     const float radius = size.y * 0.5f;
-    list.AddRectFilled(pos, offset(pos, size.x, size.y), on ? p.accent : p.border, radius);
+    list.AddRectFilled(pos, offset(pos, size.x, size.y), on ? p.accent : p.toggleOff, radius);
     const float knobX = on ? pos.x + size.x - radius : pos.x + radius;
-    list.AddCircleFilled({knobX, pos.y + radius}, radius - 2.0f * scale, p.knob);
+    list.AddCircleFilled({knobX, pos.y + radius}, radius - 3.0f * ui.s, on ? p.knob : p.knobOff);
     return clicked;
 }
 
-// 얇은 트랙 + 둥근 손잡이 슬라이더 (step 단위로 맞춤). 값이 바뀌면 새 값
-std::optional<float> sliderValue(const char* id, float value, float min, float max, float step,
-                                 float width, const Palette& p, float scale) {
-    const float height = 22.0f * scale;
-    const float knob = 8.0f * scale;
+// 이름(+설명) 왼쪽, 스위치 오른쪽 끝. 눌리면 true
+bool toggleRow(Layout& ui, const char* label, const char* sub, const char* id, bool on) {
+    const Row row = beginRow(ui, label, sub, {kToggleWidth * ui.s, kToggleHeight * ui.s});
+    const bool clicked = toggle(id, on, ui);
+    endRow(ui, row);
+    return clicked;
+}
+
+// 얇은 트랙 + 둥근 손잡이 슬라이더 (step 단위로 맞춤)와 그 오른쪽의 값 글자. width는 둘을 합친
+// 폭. 값이 바뀌면 새 값
+std::optional<float> slider(const char* id, float value, float min, float max, float step,
+                            const std::string& valueText, float width, const Layout& ui,
+                            bool enabled = true) {
+    const Palette& p = ui.p;
+    const float s = ui.s;
+    const float height = kSliderHeight * s;
+    const float knob = 7.0f * s;
+    const float trackWidth = width - kValueWidth * s;
     const ImVec2 pos = ImGui::GetCursorScreenPos();
-    ImGui::InvisibleButton(id, {width, height});
+    ImGui::InvisibleButton(id, {trackWidth, height});
     const float left = pos.x + knob;
-    const float right = pos.x + width - knob;
+    const float right = pos.x + trackWidth - knob;
     std::optional<float> changed;
     if (ImGui::IsItemActive() && right > left && max > min && step > 0.0f) {
         const float t = std::clamp((ImGui::GetIO().MousePos.x - left) / (right - left), 0.0f, 1.0f);
@@ -99,65 +232,54 @@ std::optional<float> sliderValue(const char* id, float value, float min, float m
     const float t = max > min ? std::clamp((value - min) / (max - min), 0.0f, 1.0f) : 0.0f;
     const float x = left + t * (right - left);
     const float y = pos.y + height * 0.5f;
-    const float track = 2.0f * scale;
+    const float track = 2.0f * s;
     ImDrawList& list = *ImGui::GetWindowDrawList();
-    list.AddRectFilled({left, y - track}, {right, y + track}, p.border, track);
-    list.AddRectFilled({left, y - track}, {x, y + track}, p.accent, track);
-    list.AddCircleFilled({x, y}, knob, p.accent);
+    list.AddRectFilled({left, y - track}, {right, y + track}, p.frameHover, track);
+    list.AddRectFilled({left, y - track}, {x, y + track}, enabled ? p.accent : p.toggleOff, track);
+    list.AddCircleFilled({x, y}, knob, enabled ? p.sliderKnob : p.toggleOff);
+    const ImVec2 text = ImGui::CalcTextSize(valueText.c_str());
+    list.AddText({pos.x + width - text.x, y - text.y * 0.5f}, p.textSecondary, valueText.c_str());
     return changed;
 }
 
-std::optional<int> slider(const char* id, int value, int min, int max, int step, float width,
-                          const Palette& p, float scale) {
-    if (const std::optional<float> picked =
-            sliderValue(id, static_cast<float>(value), static_cast<float>(min),
-                        static_cast<float>(max), static_cast<float>(step), width, p, scale)) {
+// "이름(+설명) | 슬라이더 값" 한 줄. 값이 바뀌면 새 값 (값 글자는 다음 프레임부터 새 값)
+std::optional<int> sliderRow(Layout& ui, const char* label, const char* sub, const char* id,
+                             int value, int min, int max, int step, const char* unit = "",
+                             bool enabled = true) {
+    const float width = std::min(230.0f * ui.s, ImGui::GetContentRegionAvail().x * 0.58f);
+    const Row row = beginRow(ui, label, sub, {width, kSliderHeight * ui.s});
+    const std::optional<float> picked =
+        slider(id, static_cast<float>(value), static_cast<float>(min), static_cast<float>(max),
+               static_cast<float>(step), std::to_string(value) + unit, width, ui, enabled);
+    endRow(ui, row);
+    if (picked) {
         return static_cast<int>(std::lround(*picked));
     }
     return std::nullopt;
 }
 
-// "이름 | 슬라이더 값" 한 줄. 값이 바뀌면 새 값
-std::optional<int> sliderRow(const char* label, const char* id, int value, int min, int max,
-                             int step, const Palette& p, float scale, const char* unit = "") {
-    rowLabel(label, scale);
-    const float sliderWidth = ImGui::GetContentRegionAvail().x - kValueWidth * scale;
-    const std::optional<int> changed = slider(id, value, min, max, step, sliderWidth, p, scale);
-    ImGui::SameLine();
-    ImGui::AlignTextToFramePadding();
-    ImGui::Text("%d%s", changed.value_or(value), unit);
-    return changed;
-}
-
-// 설정 바로 아래의 짧은 설명 (보조 글자색, 줄바꿈). 다음 설정과 띄움
-void hint(const char* text) {
-    ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextDisabled("%s", text);
-    ImGui::PopTextWrapPos();
-    ImGui::Spacing();
-    ImGui::Spacing();
-}
-
-// 이름 왼쪽, 스위치 오른쪽 끝. 눌리면 true
-bool toggleRow(const char* label, const char* id, bool on, const Palette& p, float scale) {
-    const float rowRight = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(label);
-    ImGui::SameLine(rowRight - 36.0f * scale);
-    return toggle(id, on, p, scale);
+// 선택 버튼 묶음의 폭: 가장 긴 글자에 맞춘 같은 폭 N칸
+template <std::size_t N>
+float segmentedWidth(const std::array<const char*, N>& labels, float scale) {
+    float widest = 0.0f;
+    for (const char* label : labels) {
+        widest = std::max(widest, ImGui::CalcTextSize(label).x);
+    }
+    return (widest + 20.0f * scale) * static_cast<float>(N);
 }
 
 // 붙어 있는 선택 버튼들 (하나만 선택). 다른 것을 누르면 그 번호
 template <std::size_t N>
 std::optional<std::size_t> segmented(const char* id, const std::array<const char*, N>& labels,
-                                     std::size_t selected, const Palette& p, float scale) {
+                                     std::size_t selected, float totalWidth, const Layout& ui) {
+    const Palette& p = ui.p;
+    const float s = ui.s;
     std::optional<std::size_t> picked;
-    const float width = ImGui::GetContentRegionAvail().x / static_cast<float>(N);
-    const float height = ImGui::GetFrameHeight();
+    const float width = totalWidth / static_cast<float>(N);
+    const float height = kSegmentHeight * s;
     const ImVec2 start = ImGui::GetCursorScreenPos();
     ImDrawList& list = *ImGui::GetWindowDrawList();
-    list.AddRectFilled(start, offset(start, width * static_cast<float>(N), height), p.frame,
-                       8.0f * scale);
+    list.AddRectFilled(start, offset(start, totalWidth, height), p.frame, 8.0f * s);
     ImGui::PushID(id);
     for (std::size_t i = 0; i < N; ++i) {
         const ImVec2 pos = offset(start, width * static_cast<float>(i), 0.0f);
@@ -168,27 +290,48 @@ std::optional<std::size_t> segmented(const char* id, const std::array<const char
         }
         ImGui::PopID();
         const bool on = i == selected;
-        if (on || ImGui::IsItemHovered()) {
-            const float inset = 3.0f * scale;
+        const bool hovered = ImGui::IsItemHovered();
+        if (on || hovered) {
+            const float inset = 2.0f * s;
             list.AddRectFilled(offset(pos, inset, inset),
                                offset(pos, width - inset, height - inset),
-                               on ? p.accentSoft : p.frameHover, 6.0f * scale);
+                               on ? p.selected : p.frameHover, 6.0f * s);
         }
         const ImVec2 text = ImGui::CalcTextSize(labels[i]);
         list.AddText(offset(pos, (width - text.x) * 0.5f, (height - text.y) * 0.5f),
-                     on ? p.accentText : p.text, labels[i]);
+                     on || hovered ? p.text : p.textSecondary, labels[i]);
     }
     ImGui::PopID();
     ImGui::SetCursorScreenPos(offset(start, 0.0f, height));
-    ImGui::Dummy({0.0f, 0.0f});
+    gap(0.0f);
     return picked;
+}
+
+// "이름(+설명) | 선택 버튼 묶음" 한 줄
+template <std::size_t N>
+std::optional<std::size_t> segmentedRow(Layout& ui, const char* label, const char* sub,
+                                        const char* id, const std::array<const char*, N>& labels,
+                                        std::size_t selected) {
+    const float width = segmentedWidth(labels, ui.s);
+    const Row row = beginRow(ui, label, sub, {width, kSegmentHeight * ui.s});
+    const std::optional<std::size_t> picked = segmented(id, labels, selected, width, ui);
+    endRow(ui, row);
+    return picked;
+}
+
+constexpr float kButtonIconSpace = kIconSize + 8.0f;
+
+ImVec2 iconButtonSize(const char* label, float scale) {
+    const ImVec2 padding = ImGui::GetStyle().FramePadding;
+    const ImVec2 text = ImGui::CalcTextSize(label, nullptr, true);
+    return {text.x + (padding.x + kButtonIconSpace * scale) * 2.0f, ImGui::GetFrameHeight()};
 }
 
 // 왼쪽에 아이콘이 있는 버튼
 bool iconButton(const char* label, Icon icon, const Palette& p, float scale) {
     const ImVec2 padding = ImGui::GetStyle().FramePadding;
-    const float iconSpace = (kIconSize + 8.0f) * scale;
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {padding.x + iconSpace, padding.y});
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
+                        {padding.x + kButtonIconSpace * scale, padding.y});
     const bool clicked = ImGui::Button(label);
     ImGui::PopStyleVar();
     const ImVec2 itemMin = ImGui::GetItemRectMin();
@@ -294,10 +437,10 @@ ImDrawData* SettingsUi::frame(float dt, core::SizeI display, const SettingsState
     if (placeWindow_) {
         // 캐릭터 왼쪽에, 자리가 없으면 오른쪽에. 세로는 캐릭터 가운데. 화면 밖으로 나가지 않게
         const float margin = kScreenMargin * scale_;
-        const float gap = kPetGap * scale_;
-        float x = static_cast<float>(avoid_.left) - gap - size.x;
+        const float petGap = kPetGap * scale_;
+        float x = static_cast<float>(avoid_.left) - petGap - size.x;
         if (x < margin) {
-            x = static_cast<float>(avoid_.right) + gap;
+            x = static_cast<float>(avoid_.right) + petGap;
         }
         x = std::clamp(x, margin, std::max(margin, io.DisplaySize.x - size.x - margin));
         const float y =
@@ -317,25 +460,37 @@ ImDrawData* SettingsUi::frame(float dt, core::SizeI display, const SettingsState
     const bool visible = ImGui::Begin("##settings", nullptr, kFlags);
     ImGui::PopStyleVar();
     if (visible) {
-        drawTitle(keepOpen);
-        const float bodyHeight = ImGui::GetWindowHeight() - kTitleHeight * scale_;
-
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {8.0f * scale_, 10.0f * scale_});
-        ImGui::BeginChild("##tabs", {kTabWidth * scale_, bodyHeight},
-                          ImGuiChildFlags_AlwaysUseWindowPadding);
-        drawTabs();
-        ImGui::EndChild();
-        ImGui::PopStyleVar();
-
+        const float s = scale_;
         const ImVec2 origin = ImGui::GetWindowPos();
-        ImGui::GetWindowDrawList()->AddLine(
-            offset(origin, kTabWidth * scale_, kTitleHeight * scale_),
-            offset(origin, kTabWidth * scale_, ImGui::GetWindowHeight()), palette(dark_).border,
-            scale_);
+        drawTitle(keepOpen);
+        float top = kTitleHeight * s;
+        if (dark_) {
+            // 어두운 테마: 제목 아래 가로 탭, 내용은 창 폭 전체
+            drawTopTabs();
+            top += kTopTabHeight * s;
+            ImGui::SetCursorPos({0.0f, top});
+        } else {
+            // 밝은 테마: 왼쪽 세로 탭, 오른쪽에 카드
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {8.0f * s, 10.0f * s});
+            ImGui::BeginChild("##tabs", {kNavWidth * s, ImGui::GetWindowHeight() - top},
+                              ImGuiChildFlags_AlwaysUseWindowPadding);
+            drawNavTabs();
+            ImGui::EndChild();
+            ImGui::PopStyleVar();
+            ImGui::SameLine(0.0f, 0.0f);
+        }
 
-        ImGui::SameLine(0.0f, 0.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {18.0f * scale_, 16.0f * scale_});
-        ImGui::BeginChild("##content", {0.0f, bodyHeight}, ImGuiChildFlags_AlwaysUseWindowPadding);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
+                            dark_ ? ImVec2{16.0f * s, 4.0f * s} : ImVec2{12.0f * s, 4.0f * s});
+        ImGui::BeginChild("##content", {0.0f, ImGui::GetWindowHeight() - top},
+                          ImGuiChildFlags_AlwaysUseWindowPadding);
+        if (!dark_) {
+            // 카드 위에 지금 탭 이름
+            const auto info = std::ranges::find(kTabs, tab_, &TabInfo::tab);
+            ImGui::PushFont(nullptr, kTitleFontSize);
+            ImGui::TextUnformatted(info != kTabs.end() ? info->label : "");
+            ImGui::PopFont();
+        }
         switch (tab_) {
             case SettingsTab::Model: drawModelTab(state, actions); break;
             case SettingsTab::Motion: drawMotionTab(state, actions); break;
@@ -344,6 +499,7 @@ ImDrawData* SettingsUi::frame(float dt, core::SizeI display, const SettingsState
             case SettingsTab::Advanced: drawAdvancedTab(state, actions); break;
             case SettingsTab::About: drawAboutTab(state); break;
         }
+        gap(8.0f * s);
         ImGui::EndChild();
         ImGui::PopStyleVar();
 
@@ -393,17 +549,16 @@ void SettingsUi::drawTitle(bool& keepOpen) const {
         list.AddCircleFilled(center, 13.0f * s, p.frameHover);
     }
     drawIcon(list, Icon::Close, center, kIconSize * s, hovered ? p.text : p.textSecondary);
-    list.AddLine(offset(origin, 0.0f, height), offset(origin, width, height), p.border, s);
     ImGui::SetCursorPos({0.0f, height});
 }
 
-// 왼쪽 세로 탭: 아이콘 + 글자, 선택된 탭은 강조색 바탕
-void SettingsUi::drawTabs() {
+// 밝은 테마의 왼쪽 세로 탭: 아이콘 + 글자. 선택된 탭은 흰 바탕과 왼쪽 강조색 막대
+void SettingsUi::drawNavTabs() {
     const Palette& p = palette(dark_);
     const float s = scale_;
     ImDrawList& list = *ImGui::GetWindowDrawList();
     const float width = ImGui::GetContentRegionAvail().x;
-    const float height = kTabHeight * s;
+    const float height = kNavTabHeight * s;
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.0f, 4.0f * s});
     for (const TabInfo& info : kTabs) {
         const ImVec2 pos = ImGui::GetCursorScreenPos();
@@ -415,19 +570,59 @@ void SettingsUi::drawTabs() {
         const bool selected = tab_ == info.tab;
         if (selected || ImGui::IsItemHovered()) {
             list.AddRectFilled(pos, offset(pos, width, height),
-                               selected ? p.accentSoft : p.frameHover, 8.0f * s);
+                               selected ? p.selected : p.frameHover, 8.0f * s);
         }
-        const ImU32 color = selected ? p.accentText : p.textSecondary;
-        drawIcon(list, info.icon, offset(pos, 18.0f * s, height * 0.5f), kIconSize * s, color);
-        list.AddText(offset(pos, 36.0f * s, (height - ImGui::GetFontSize()) * 0.5f), color,
+        if (selected) {
+            list.AddRectFilled(offset(pos, 0.0f, 9.0f * s),
+                               offset(pos, 3.0f * s, height - 9.0f * s), p.accent, 1.5f * s);
+        }
+        const ImU32 color = selected ? p.text : p.textSecondary;
+        drawIcon(list, info.icon, offset(pos, 20.0f * s, height * 0.5f), kIconSize * s, color);
+        list.AddText(offset(pos, 38.0f * s, (height - ImGui::GetFontSize()) * 0.5f), color,
                      info.label);
     }
     ImGui::PopStyleVar();
 }
 
+// 어두운 테마의 가로 탭: 같은 폭의 글자 탭, 선택된 탭 아래 강조색 밑줄, 그 아래 창 폭의 선
+void SettingsUi::drawTopTabs() {
+    const Palette& p = palette(dark_);
+    const float s = scale_;
+    ImDrawList& list = *ImGui::GetWindowDrawList();
+    const ImVec2 origin = ImGui::GetWindowPos();
+    const float top = kTitleHeight * s;
+    const float width = kTopTabWidth * s;
+    const float height = kTopTabHeight * s;
+    for (std::size_t i = 0; i < kTabs.size(); ++i) {
+        const TabInfo& info = kTabs[i];
+        const float x = kTopTabLeft * s + width * static_cast<float>(i);
+        ImGui::SetCursorPos({x, top});
+        ImGui::PushID(static_cast<int>(info.tab));
+        if (ImGui::InvisibleButton("##tab", {width, height})) {
+            tab_ = info.tab;
+        }
+        ImGui::PopID();
+        const bool selected = tab_ == info.tab;
+        const ImVec2 text = ImGui::CalcTextSize(info.label);
+        const ImVec2 pos = offset(origin, x + (width - text.x) * 0.5f, top);
+        list.AddText(offset(pos, 0.0f, (height - text.y) * 0.5f),
+                     selected || ImGui::IsItemHovered() ? p.text : p.textSecondary, info.label);
+        if (selected) {
+            list.AddRectFilled(offset(pos, 0.0f, height - 2.0f * s), offset(pos, text.x, height),
+                               p.accent);
+        }
+    }
+    list.AddLine(offset(origin, 0.0f, top + height),
+                 offset(origin, ImGui::GetWindowWidth(), top + height), p.border, s);
+}
+
 void SettingsUi::drawModelTab(const SettingsState& state,
                               std::vector<SettingsAction>& actions) const {
+    Layout ui{palette(dark_), scale_, !dark_};
     const float s = scale_;
+
+    beginSection("##info", ui);
+    rowTop(ui);
     if (state.modelLoading) {
         ImGui::TextDisabled("모델을 불러오는 중…");
     } else if (state.modelName.empty()) {
@@ -440,30 +635,38 @@ void SettingsUi::drawModelTab(const SettingsState& state,
     infoRow("작가", state.modelAuthor, s);
     infoRow("라이선스", state.modelLicense, s);
     infoRow("파일", state.modelFile, s);
-    ImGui::Spacing();
-    if (iconButton("모델 열기…", Icon::Folder, palette(dark_), s)) {
+    rowBottom(ui);
+    endSection(ui);
+
+    beginSection("##open", ui);
+    const char* const label = "모델 열기…";
+    const Row row = beginRow(ui, "다른 모델",
+                             "VRM, glTF, PMX, FBX. 라이선스는 모델 제작자가 정한 이용 조건입니다.",
+                             iconButtonSize(label, s));
+    if (iconButton(label, Icon::Folder, ui.p, s)) {
         actions.push_back({SettingsAction::Kind::OpenModel, 0, {}, 0, false});
     }
-    ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextDisabled(
-        "VRM, glTF, PMX, FBX 모델을 열 수 있습니다. 라이선스는 모델 제작자가 정한 "
-        "이용 조건입니다.");
-    ImGui::PopTextWrapPos();
+    endRow(ui, row);
+    endSection(ui);
 }
 
 void SettingsUi::drawMotionTab(const SettingsState& state,
                                std::vector<SettingsAction>& actions) const {
+    Layout ui{palette(dark_), scale_, !dark_};
     const float s = scale_;
     bool anyChoice = false;
+    beginSection("##clips", ui);
+    const float controlWidth = std::min(240.0f * s, ImGui::GetContentRegionAvail().x * 0.62f);
     for (std::size_t m = 0; m < state.motions.size(); ++m) {
         const MotionSetting& motion = state.motions[m];
         anyChoice = anyChoice || motion.choices.size() > 1;
         ImGui::PushID(static_cast<int>(m));
-        rowLabel(motion.name.c_str(), s);
+        const Row row =
+            beginRow(ui, motion.name.c_str(), nullptr, {controlWidth, ImGui::GetFrameHeight()});
         const auto current = std::ranges::find(motion.choices, motion.current, &ClipChoice::value);
         const std::string& preview =
             current != motion.choices.end() ? current->label : motion.current;
-        ImGui::SetNextItemWidth(-1.0f);
+        ImGui::SetNextItemWidth(controlWidth);
         // 기본 화살표 버튼(진한 사각형) 대신 옅은 선 화살표를 직접 그림
         const bool opened = ImGui::BeginCombo(
             "##clip", preview.c_str(), ImGuiComboFlags_HeightLarge | ImGuiComboFlags_NoArrowButton);
@@ -471,8 +674,10 @@ void SettingsUi::drawMotionTab(const SettingsState& state,
         const ImVec2 itemMin = ImGui::GetItemRectMin();
         drawIcon(*ImGui::GetWindowDrawList(), Icon::ChevronDown,
                  {itemMax.x - 16.0f * s, (itemMin.y + itemMax.y) * 0.5f}, 14.0f * s,
-                 palette(dark_).textSecondary);
+                 ui.p.textSecondary);
         if (opened) {
+            // 묶음 안은 줄 간격이 0이라 목록 항목 간격을 다시 줌
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {8.0f * s, 4.0f * s});
             for (std::size_t c = 0; c < motion.choices.size(); ++c) {
                 const ClipChoice& choice = motion.choices[c];
                 const bool selected = choice.value == motion.current;
@@ -485,133 +690,148 @@ void SettingsUi::drawMotionTab(const SettingsState& state,
                     ImGui::SetItemDefaultFocus();
                 }
             }
+            ImGui::PopStyleVar();
             ImGui::EndCombo();
         }
+        endRow(ui, row);
         if (motion.duration > 0.0f) {
             // 클립을 처음 한 번 끝까지 재생한 뒤 이 시각부터 반복 (ADR-0014)
-            rowLabel("  반복 시작", s);
-            const float sliderWidth = ImGui::GetContentRegionAvail().x - kValueWidth * s;
             const float shown = std::min(motion.loopStart, motion.duration);
-            const std::optional<float> picked = sliderValue("##loop", shown, 0.0f, motion.duration,
-                                                            0.1f, sliderWidth, palette(dark_), s);
+            const Row loopRow = beginRow(ui, "반복 시작", "처음 한 번 재생한 뒤 여기부터 반복",
+                                         {controlWidth, kSliderHeight * s});
+            const std::optional<float> picked =
+                slider("##loop", shown, 0.0f, motion.duration, 0.1f, std::format("{:.1f}초", shown),
+                       controlWidth, ui);
+            endRow(ui, loopRow);
             if (picked) {
                 SettingsAction action{SettingsAction::Kind::SetLoopStart, m, {}, 0, false};
                 action.value = *picked;
                 actions.push_back(action);
             }
-            ImGui::SameLine();
-            ImGui::AlignTextToFramePadding();
-            ImGui::Text("%.1f초", picked.value_or(shown));
         }
         ImGui::PopID();
     }
-    ImGui::Spacing();
-    ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextDisabled("%s", anyChoice ? "모델 파일 안의 애니메이션에서 고릅니다. 기본 동작은 "
-                                          "코드로 만든 동작입니다. 상호작용은 더블클릭할 때 한 번 "
-                                          "재생합니다."
-                                        : "이 모델 파일에는 애니메이션이 없습니다. 다른 모션 "
-                                          "파일은 deskpet.ini의 [animation]에서 지정합니다.");
-    ImGui::PopTextWrapPos();
+    endSection(ui);
+    gap(4.0f * s);
+    smallText(anyChoice ? "모델 파일 안의 애니메이션에서 고릅니다. 기본 동작은 코드로 만든 "
+                          "동작입니다. 상호작용은 더블클릭할 때 한 번 재생합니다."
+                        : "이 모델 파일에는 애니메이션이 없습니다. 다른 모션 파일은 "
+                          "deskpet.ini의 [animation]에서 지정합니다.");
 }
 
 void SettingsUi::drawDisplayTab(const SettingsState& state,
                                 std::vector<SettingsAction>& actions) const {
-    const Palette& p = palette(dark_);
-    const float s = scale_;
+    Layout ui{palette(dark_), scale_, !dark_};
+    beginSection("##size", ui);
     if (const std::optional<int> scale =
-            sliderRow("크기", "##scale", state.scalePercent, state.minScalePercent,
-                      state.maxScalePercent, state.scaleStepPercent, p, s, "%")) {
+            sliderRow(ui, "크기", nullptr, "##scale", state.scalePercent, state.minScalePercent,
+                      state.maxScalePercent, state.scaleStepPercent, "%")) {
         actions.push_back({SettingsAction::Kind::SetScale, 0, {}, *scale, false});
     }
-    ImGui::Spacing();
+    endSection(ui);
 
     struct ToggleInfo {
         const char* id;
         const char* label;
+        const char* sub;
         bool value;
         SettingsAction::Kind kind;
     };
     const std::array<ToggleInfo, 5> rows = {{
-        {"##walk", "걷기", state.walk, SettingsAction::Kind::SetWalk},
-        {"##walkOnWindows", "다른 창 위를 걷기", state.walkOnWindows,
-         SettingsAction::Kind::SetWalkOnWindows},
-        {"##lookAt", "커서 바라보기", state.lookAt, SettingsAction::Kind::SetLookAt},
-        {"##idleMotion", "대기 중 숨쉬기", state.idleMotion, SettingsAction::Kind::SetIdleMotion},
-        {"##alwaysOnTop", "다른 창보다 항상 위에", state.alwaysOnTop,
+        {"##walk", "걷기", "가끔 좌우로 걸어 다닙니다", state.walk, SettingsAction::Kind::SetWalk},
+        {"##walkOnWindows", "다른 창 위를 걷기", "창 제목 표시줄 위에 올라섭니다",
+         state.walkOnWindows, SettingsAction::Kind::SetWalkOnWindows},
+        {"##lookAt", "커서 바라보기", nullptr, state.lookAt, SettingsAction::Kind::SetLookAt},
+        {"##idleMotion", "대기 중 숨쉬기", nullptr, state.idleMotion,
+         SettingsAction::Kind::SetIdleMotion},
+        {"##alwaysOnTop", "다른 창보다 항상 위에", nullptr, state.alwaysOnTop,
          SettingsAction::Kind::SetAlwaysOnTop},
     }};
+    beginSection("##behavior", ui);
     for (const ToggleInfo& row : rows) {
-        if (toggleRow(row.label, row.id, row.value, p, s)) {
+        if (toggleRow(ui, row.label, row.sub, row.id, row.value)) {
             actions.push_back({row.kind, 0, {}, 0, !row.value});
         }
     }
+    endSection(ui);
 }
 
 void SettingsUi::drawGraphicsTab(const SettingsState& state,
                                  std::vector<SettingsAction>& actions) const {
-    const Palette& p = palette(dark_);
+    Layout ui{palette(dark_), scale_, !dark_};
     const float s = scale_;
-    if (toggleRow("수직 동기화", "##vsync", state.vsync, p, s)) {
+
+    beginSection("##vsync", ui);
+    if (toggleRow(ui, "수직 동기화", "끄면 CPU 사용률이 크게 오릅니다", "##vsyncToggle",
+                  state.vsync)) {
         actions.push_back({SettingsAction::Kind::SetVsync, 0, {}, 0, !state.vsync});
     }
-    hint("화면 주사율에 맞춰 그립니다. 끄면 CPU 사용률이 크게 오릅니다.");
+    endSection(ui);
 
-    ImGui::TextDisabled("안티에일리어싱");
+    beginSection("##msaa", ui);
     constexpr std::array<int, 4> kSamples = {1, 2, 4, 8};
     const auto msaaIndex =
         static_cast<std::size_t>(std::ranges::find(kSamples, state.msaa) - kSamples.begin());
-    if (const auto picked = segmented("##msaa", std::array<const char*, 4>{"끔", "2x", "4x", "8x"},
-                                      msaaIndex, p, s)) {
+    if (const auto picked =
+            segmentedRow(ui, "안티에일리어싱", "높을수록 매끄럽고 GPU 부담이 늘어납니다",
+                         "##msaaPick", std::array<const char*, 4>{"끔", "2x", "4x", "8x"},
+                         msaaIndex)) {
         actions.push_back({SettingsAction::Kind::SetMsaa, 0, {}, kSamples[*picked], false});
     }
-    hint("높을수록 테두리가 매끄럽지만 GPU 부담이 늘어납니다.");
+    endSection(ui);
 
-    ImGui::TextDisabled("외곽선");
-    // 버튼 순서 ↔ core::OutlineMode (열거형 순서와 다름)
+    beginSection("##outline", ui);
+    // 선택지가 다섯이라 이름 아래 한 줄을 다 씀. 버튼 순서 ↔ core::OutlineMode (열거형 순서와 다름)
     constexpr std::array<core::OutlineMode, 5> kOutlines = {
         core::OutlineMode::Auto, core::OutlineMode::Model, core::OutlineMode::All,
         core::OutlineMode::Silhouette, core::OutlineMode::Off};
     const auto outlineIndex =
         static_cast<std::size_t>(std::ranges::find(kOutlines, state.outline) - kOutlines.begin());
+    rowTop(ui);
+    ImGui::TextUnformatted("외곽선");
+    gap(8.0f * s);
     if (const auto picked =
-            segmented("##outline",
+            segmented("##outlinePick",
                       std::array<const char*, 5>{"자동", "모델 지정", "모든 재질", "외곽만", "끔"},
-                      outlineIndex, p, s)) {
+                      outlineIndex, ImGui::GetContentRegionAvail().x, ui)) {
         actions.push_back(
             {SettingsAction::Kind::SetOutline, 0, {}, static_cast<int>(kOutlines[*picked]), false});
     }
-    hint(
+    gap(6.0f * s);
+    smallText(
         "자동: 모델에 외곽선 정보가 있으면 모델 지정, 없으면 외곽만. 외곽만: 캐릭터 바깥 "
         "테두리에만 그립니다. 모든 재질: 눈·입·헤일로는 자동으로 뺍니다.");
+    rowBottom(ui);
 
     // 외곽선을 끄면 두께는 의미가 없으므로 흐리게 하고 누를 수 없게 함
     const bool outlineOff = state.outline == core::OutlineMode::Off;
     ImGui::BeginDisabled(outlineOff);
     if (const std::optional<int> scale =
-            sliderRow("외곽선 두께", "##outlineScale", state.outlineScale, 0, 300, 10, p, s, "%")) {
+            sliderRow(ui, "외곽선 두께", "모델이 정한 굵기에 곱합니다", "##outlineScale",
+                      state.outlineScale, 0, 300, 10, "%", !outlineOff)) {
         actions.push_back({SettingsAction::Kind::SetOutlineScale, 0, {}, *scale, false});
     }
     ImGui::EndDisabled();
-    hint("모델이 정한 굵기에 곱합니다. 0%면 외곽선을 그리지 않습니다.");
+    endSection(ui);
 
-    ImGui::TextDisabled("텍스처 여백 채우기");
+    beginSection("##padding", ui);
     if (const auto picked =
-            segmented("##padding", std::array<const char*, 3>{"자동", "모두 채움", "끔"},
-                      static_cast<std::size_t>(state.texturePadding), p, s)) {
+            segmentedRow(ui, "텍스처 여백 채우기", "모델 색이 이상하면 바꿔 보세요",
+                         "##paddingPick", std::array<const char*, 3>{"자동", "모두 채움", "끔"},
+                         static_cast<std::size_t>(state.texturePadding))) {
         actions.push_back(
             {SettingsAction::Kind::SetTexturePadding, 0, {}, static_cast<int>(*picked), false});
     }
-    hint("모델 색이 이상하면 바꿔 보세요. 바꾸면 모델을 다시 읽습니다.");
+    endSection(ui);
 }
 
 void SettingsUi::drawAdvancedTab(const SettingsState& state,
                                  std::vector<SettingsAction>& actions) const {
-    const Palette& p = palette(dark_);
-    const float s = scale_;
+    Layout ui{palette(dark_), scale_, !dark_};
     const MovementSetting& m = state.movement;
     struct SliderInfo {
         const char* label;
+        const char* sub;
         const char* id;
         int value;
         int min;
@@ -620,39 +840,54 @@ void SettingsUi::drawAdvancedTab(const SettingsState& state,
         SettingsAction::Kind kind;
     };
     const std::array<SliderInfo, 3> rows = {{
-        {"중력", "##gravity", m.gravity, 500, 6000, 100, SettingsAction::Kind::SetGravity},
-        {"걷기 속도", "##walkSpeed", m.walkSpeed, 20, 200, 5, SettingsAction::Kind::SetWalkSpeed},
-        {"끌기 시작", "##drag", m.dragThreshold, 0, 20, 1, SettingsAction::Kind::SetDragThreshold},
+        {"중력", "px/s²", "##gravity", m.gravity, 500, 6000, 100, SettingsAction::Kind::SetGravity},
+        {"걷기 속도", "px/s", "##walkSpeed", m.walkSpeed, 20, 200, 5,
+         SettingsAction::Kind::SetWalkSpeed},
+        {"끌기 시작", "이만큼(px) 움직여야 끌기로 봅니다", "##drag", m.dragThreshold, 0, 20, 1,
+         SettingsAction::Kind::SetDragThreshold},
     }};
+    beginSection("##movement", ui);
     for (const SliderInfo& row : rows) {
-        if (const std::optional<int> value =
-                sliderRow(row.label, row.id, row.value, row.min, row.max, row.step, p, s)) {
+        if (const std::optional<int> value = sliderRow(ui, row.label, row.sub, row.id, row.value,
+                                                       row.min, row.max, row.step)) {
             actions.push_back({row.kind, 0, {}, *value, false});
         }
     }
-    ImGui::Spacing();
-    if (ImGui::Button("기본값으로")) {
+    endSection(ui);
+
+    beginSection("##reset", ui);
+    const char* const label = "기본값으로";
+    const ImVec2 padding = ImGui::GetStyle().FramePadding;
+    const Row row =
+        beginRow(ui, "움직임 초기화", "중력·걷기 속도·끌기 시작을 기본값으로 되돌립니다",
+                 {ImGui::CalcTextSize(label).x + padding.x * 2.0f, ImGui::GetFrameHeight()});
+    if (ImGui::Button(label)) {
         actions.push_back({SettingsAction::Kind::ResetMovement, 0, {}, 0, false});
     }
-    ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextDisabled(
-        "중력(px/s²)·걷기 속도(px/s)는 캐릭터 움직임입니다. 끌기 시작(px)만큼 움직여야 누른 것을 "
-        "끌기로 봅니다.");
-    ImGui::PopTextWrapPos();
+    endRow(ui, row);
+    endSection(ui);
 }
 
-void SettingsUi::drawAboutTab(const SettingsState& state) {
+void SettingsUi::drawAboutTab(const SettingsState& state) const {
+    Layout ui{palette(dark_), scale_, !dark_};
+    const float s = scale_;
+    beginSection("##about", ui);
+    rowTop(ui);
     ImGui::PushFont(nullptr, kTitleFontSize);
     ImGui::TextUnformatted("TinyDeskPet");
     ImGui::PopFont();
+    gap(2.0f * s);
     ImGui::TextDisabled("버전 %s", state.version.c_str());
-    ImGui::Spacing();
+    gap(10.0f * s);
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextUnformatted("C++20과 Direct3D 11로 만든 가벼운 데스크톱 펫입니다.");
-    ImGui::TextDisabled("github.com/ChoHye0N/TinyDeskPet");
-    ImGui::Spacing();
-    ImGui::TextDisabled("설정은 실행 파일 옆 deskpet.ini에 바로 저장됩니다.");
     ImGui::PopTextWrapPos();
+    gap(4.0f * s);
+    ImGui::TextDisabled("github.com/ChoHye0N/TinyDeskPet");
+    rowBottom(ui);
+    endSection(ui);
+    gap(4.0f * s);
+    smallText("설정은 실행 파일 옆 deskpet.ini에 바로 저장됩니다.");
 }
 
 }  // namespace deskpet::ui

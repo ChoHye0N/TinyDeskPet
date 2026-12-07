@@ -155,13 +155,14 @@ public:
 private:
     void applyStyle();
     void drawTitle(bool& keepOpen) const;
-    void drawTabs();
+    void drawNavTabs();  // 밝은 테마: 왼쪽 세로 탭
+    void drawTopTabs();  // 어두운 테마: 제목 아래 가로 탭
     void drawModelTab(const SettingsState& state, std::vector<SettingsAction>& actions) const;
     void drawMotionTab(const SettingsState& state, std::vector<SettingsAction>& actions) const;
     void drawDisplayTab(const SettingsState& state, std::vector<SettingsAction>& actions) const;
     void drawGraphicsTab(const SettingsState& state, std::vector<SettingsAction>& actions) const;
     void drawAdvancedTab(const SettingsState& state, std::vector<SettingsAction>& actions) const;
-    void drawAboutTab(const SettingsState& state);
+    void drawAboutTab(const SettingsState& state) const;
 
     ImGuiContext* context_ = nullptr;
     bool open_ = false;
