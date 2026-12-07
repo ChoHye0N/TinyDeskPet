@@ -131,6 +131,20 @@ ApplyResult assignPadding(std::string_view value, TexturePadding& out) {
     return std::nullopt;
 }
 
+ApplyResult assignTheme(std::string_view value, UiTheme& out) {
+    const std::string lower = toLower(value);
+    if (lower == "system") {
+        out = UiTheme::System;
+    } else if (lower == "light") {
+        out = UiTheme::Light;
+    } else if (lower == "dark") {
+        out = UiTheme::Dark;
+    } else {
+        return std::string("system/light/dark 중 하나가 아닙니다");
+    }
+    return std::nullopt;
+}
+
 ApplyResult assignLevel(std::string_view value, logging::Level& out) {
     if (const auto parsed = logging::parseLevel(value)) {
         out = *parsed;
@@ -192,6 +206,7 @@ const std::vector<std::pair<std::string_view, Applier>>& appliers() {
          }},
         {"renderer.msaa",
          [](std::string_view v, AppConfig& c) { return assignSampleCount(v, c.renderer.msaa); }},
+        {"ui.theme", [](std::string_view v, AppConfig& c) { return assignTheme(v, c.ui.theme); }},
         {"model.path",
          [](std::string_view v, AppConfig& c) {
              c.model.path = std::string(v);

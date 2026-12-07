@@ -754,6 +754,17 @@ void SettingsUi::drawDisplayTab(const SettingsState& state,
         }
     }
     endSection(ui);
+
+    // 버튼 순서 = core::UiTheme 순서
+    beginSection("##theme", ui);
+    if (const auto picked =
+            segmentedRow(ui, "설정 창 테마", "시스템은 Windows 앱 모드를 따릅니다", "##themePick",
+                         std::array<const char*, 3>{"시스템", "밝게", "어둡게"},
+                         static_cast<std::size_t>(state.theme))) {
+        actions.push_back(
+            {SettingsAction::Kind::SetTheme, 0, {}, static_cast<int>(*picked), false});
+    }
+    endSection(ui);
 }
 
 void SettingsUi::drawGraphicsTab(const SettingsState& state,

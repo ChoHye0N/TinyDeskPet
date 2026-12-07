@@ -10,6 +10,7 @@
 
 ### Added
 
+- 설정 창 테마 고르기 (화면 탭: 시스템 / 밝게 / 어둡게, `[ui] theme`). 기본값인 시스템은 지금처럼 Windows 앱 모드를 따름
 - 배포 zip에 서드파티 라이선스 고지(`THIRD_PARTY_NOTICES.txt`: Dear ImGui, cgltf, ufbx, stb)
 
 ### Changed

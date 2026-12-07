@@ -25,6 +25,9 @@ enum class OutlineMode : std::uint8_t { Model, All, Off, Silhouette, Auto };
 // On: 섬 밖을 모두 채움 (예전 방식). Off: 채우지 않음
 enum class TexturePadding : std::uint8_t { Auto, On, Off };
 
+// 설정 창 테마. System: Windows 앱 모드(설정 > 개인 설정 > 색)를 따름
+enum class UiTheme : std::uint8_t { System, Light, Dark };
+
 struct WindowConfig {
     int width = 200;
     int height = 200;
@@ -96,6 +99,10 @@ struct StateConfig {
     }
 };
 
+struct UiConfig {
+    UiTheme theme = UiTheme::System;
+};
+
 struct LogConfig {
     logging::Level level = logging::Level::Info;
     bool toFile = true;
@@ -107,6 +114,7 @@ struct AppConfig {
     RendererConfig renderer;
     ModelConfig model;
     AnimationConfig animation;
+    UiConfig ui;
     LogConfig log;
     StateConfig state;
 };
