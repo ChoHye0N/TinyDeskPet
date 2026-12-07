@@ -533,6 +533,26 @@ TEST(GltfMotion, TranslationOfNamedNodes_BecomesOffsetsInModelAxes) {
     expectSameRotation(eye.rotations[30], Quat{});
 }
 
+TEST(GltfMotion, TranslationOfHipsAncestors_IsOnlyInHipsTranslation) {
+    // 엉덩이 위 노드(3ds Max Biped의 Bip001 등)의 이동은 엉덩이 위치 변화에 이미 들어 있음.
+    // 이름 본 이동으로도 담으면 재생할 때 몸이 두 번 움직임
+    GltfBuilder b;
+    const int times = b.addFloats({0.0f, 1.0f}, "SCALAR");
+    const int moves = b.addFloats({0, 0, 0, 0, -0.2f, 0}, "VEC3");
+    const std::string json =
+        b.build(R"("nodes":[{"name":"Bip001","children":[1]},)"
+                R"({"name":"Bip001 Pelvis","translation":[0,1,0]}],)"
+                R"("scenes":[{"nodes":[0]}],"scene":0,"animations":[{"channels":[)"
+                R"({"sampler":0,"target":{"node":0,"path":"translation"}}],"samplers":[{"input":)" +
+                std::to_string(times) + R"(,"output":)" + std::to_string(moves) + "}]}]");
+    const MotionLoadResult result = loadText(json, ".glb");
+    ASSERT_TRUE(result.clip.has_value()) << result.error;
+    const MotionClip& clip = *result.clip;
+    ASSERT_EQ(clip.hipsTranslation.size(), 31U);
+    EXPECT_NEAR(clip.hipsTranslation[30].y, -0.2f, 1e-5f);
+    EXPECT_TRUE(clip.boneTracks.empty());
+}
+
 TEST(GltfMotion, WeightsChannel_BecomesWeightTracksPerTarget) {
     // 입 모양 메시 바꾸기처럼 모프 가중치를 키로 바꾸는 애니메이션 (STEP: 다음 키까지 그대로)
     GltfBuilder b;
