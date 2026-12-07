@@ -1499,6 +1499,32 @@ TEST_F(ApplicationTest, TexturePaddingSetting_RetexturesWithoutReloadingFile) {
     EXPECT_EQ(app->modelPath(), std::filesystem::path("C:/models/pet.glb"));
 }
 
+TEST_F(ApplicationTest, ThemeSetting_FollowsSystemUnlessChosen) {
+    using Kind = deskpet::ui::SettingsAction::Kind;
+    using deskpet::core::UiTheme;
+    auto app = makeApp();
+    SettingsHarness h;
+    h.attach(*app);
+    app->setUiDarkTheme(true);  // Windows 앱 모드: 어둡게
+    EXPECT_TRUE(app->uiDarkTheme());
+
+    app->applySettingsAction({Kind::SetTheme, 0, {}, static_cast<int>(UiTheme::Light), false});
+    EXPECT_FALSE(app->uiDarkTheme());
+    EXPECT_TRUE(h.has("ui", "theme", "light"));
+
+    app->setUiDarkTheme(false);
+    app->applySettingsAction({Kind::SetTheme, 0, {}, static_cast<int>(UiTheme::Dark), false});
+    EXPECT_TRUE(app->uiDarkTheme());
+    EXPECT_TRUE(h.has("ui", "theme", "dark"));
+
+    app->applySettingsAction({Kind::SetTheme, 0, {}, static_cast<int>(UiTheme::System), false});
+    EXPECT_FALSE(app->uiDarkTheme());
+    EXPECT_TRUE(h.has("ui", "theme", "system"));
+
+    app->applySettingsAction({Kind::SetTheme, 0, {}, 7, false});  // 범위 밖은 무시
+    EXPECT_FALSE(app->uiDarkTheme());
+}
+
 TEST_F(ApplicationTest, WindowAndMovementSettings_AreAppliedAndSaved) {
     using Kind = deskpet::ui::SettingsAction::Kind;
     auto app = makeApp();

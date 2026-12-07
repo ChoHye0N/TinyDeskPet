@@ -271,6 +271,14 @@ TEST(Config, Msaa_DefaultsToFourAndAcceptsOnlyPowersOfTwo) {
 }
 
 TEST(Config, RendererOutline_AcceptsAutoModelAllSilhouetteOff) {
+    using deskpet::core::UiTheme;
+    EXPECT_EQ(AppConfig{}.ui.theme, UiTheme::System);
+    EXPECT_EQ(parseConfig("[ui]\ntheme = light\n").config.ui.theme, UiTheme::Light);
+    EXPECT_EQ(parseConfig("[ui]\ntheme = DARK\n").config.ui.theme, UiTheme::Dark);
+    const auto badTheme = parseConfig("[ui]\ntheme = pink\n");
+    EXPECT_EQ(badTheme.warnings.size(), 1U);
+    EXPECT_EQ(badTheme.config.ui.theme, UiTheme::System);
+
     using deskpet::core::OutlineMode;
     EXPECT_EQ(AppConfig{}.renderer.outline, OutlineMode::Auto);  // 모델에 따라 모델 지정/외곽만
     EXPECT_EQ(parseConfig("[renderer]\noutline = model\n").config.renderer.outline,

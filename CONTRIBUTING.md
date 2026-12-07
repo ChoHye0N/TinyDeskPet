@@ -62,7 +62,7 @@ git config core.hooksPath .githooks     # 커밋 전 포맷 자동 검사
 
 ## 4. 버전과 릴리스
 
-`VERSION` 파일이 버전의 유일한 원천입니다 (SemVer, 마일스톤 하나 = MINOR 하나, M6 완료 시 1.0.0). 버그 수정 릴리스는 PATCH를 올립니다.
+`VERSION` 파일이 버전의 유일한 원천입니다 (SemVer. 1.0.0 이후로는 기능 추가 = MINOR). 버그 수정 릴리스는 PATCH를 올립니다.
 
 ```text
 [ ] 1. release/X.Y.Z 브랜치에서 VERSION 수정

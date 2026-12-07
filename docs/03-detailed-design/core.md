@@ -149,6 +149,7 @@ struct WindowConfig    { int width = 200; int height = 200; int marginRight = 40
 struct CharacterConfig { float gravity = 2400.0f; float jumpSpeed = 900.0f;
                          float dragThreshold = 4.0f; float maxFallSpeed = 4000.0f; };
 struct RendererConfig  { bool vsync = true; bool debugLayer = /* Debug 빌드면 true */; };
+struct UiConfig        { UiTheme theme = UiTheme::System; };  // 설정 창 테마: System(Windows 앱 모드)/Light/Dark
 struct ModelConfig     { std::string path; };   // 비면 슬라임. 상대 경로는 실행 파일 폴더 기준
 struct AnimationConfig { bool idleMotion = true;     // 대기 숨쉬기 동작. 끄면 대기 중 Present 생략
                          bool lookAt = true;         // 커서 바라보기
@@ -212,6 +213,9 @@ dragged_loop_start = 1.5     ; 초, 0 ~ 3600. 처음 한 번 끝까지 → 이 �
 last_x = 1720                ; -100000 ~ 100000
 last_y = 1032
 scale = 100                  ; 캐릭터 크기 % (10 ~ 200, FR-06)
+
+[ui]
+theme = system         ; 설정 창 테마: system(Windows 앱 모드를 따름)/light/dark
 
 [log]
 level = info           ; trace/debug/info/warn/error/off

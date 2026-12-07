@@ -106,7 +106,12 @@ public:
     void setTextureProcessor(TextureProcessor processor);
     // 설정 창 글꼴(TrueType 파일)과 테마. run() 전에
     void setUiFont(const std::filesystem::path& file) { settingsUi_.setFont(file); }
-    void setUiDarkTheme(bool dark) { settingsUi_.setDarkTheme(dark); }
+    // Windows 앱 모드가 어둡게인지. 설정의 테마가 "시스템"일 때 이 값을 따름
+    void setUiDarkTheme(bool dark) {
+        systemDark_ = dark;
+        applyUiTheme();
+    }
+    [[nodiscard]] bool uiDarkTheme() const noexcept { return settingsUi_.darkTheme(); }
     void openSettings();
     [[nodiscard]] bool settingsOpen() const noexcept { return settingsUi_.isOpen(); }
     // 테스트·디버그용: 마지막 프레임의 설정 창 (화면 좌표)
@@ -178,23 +183,24 @@ private:
     // 설정 창 (ApplicationSettings.cpp)
     [[nodiscard]] ImDrawData* updateSettings(float dt);  // 닫혀 있으면 nullptr
     [[nodiscard]] ui::SettingsState settingsState() const;
-    [[nodiscard]] renderer::RendererOptions rendererOptions()
-        const;  // config_.renderer (자동은 정함)
+    // config_.renderer (자동은 정함)
+    [[nodiscard]] renderer::RendererOptions rendererOptions() const;
+    void applyUiTheme();  // 설정의 테마(시스템이면 Windows 앱 모드)를 설정 창에 적용
     [[nodiscard]] core::OutlineMode effectiveOutline() const;  // 자동 → 모델 지정·외곽만
-    void applyMovement();
+    void applyMovement();  // config_.character → 캐릭터 물리·걷기 (실행 중 변경)
     void setTexturePadding(int number);
-    void setLoopStart(std::size_t motion,
-                      float value);  // config_.character → 캐릭터 물리·걷기 (실행 중 변경)
+    void setLoopStart(std::size_t motion, float value);
     void refreshClipChoices();  // 모델 파일 안 애니메이션 목록 (모델이 바뀌면)
+    // 클립이 바뀜 → 작업 스레드에서 자세 경계 상자 다시 계산
     void refreshAnimationAsync();
-    void retextureAsync(
-        core::TexturePadding padding);  // 여백 채우기 변경 → 텍스처만 다시 준비  // 클립이 바뀜 →
-                                        // 작업 스레드에서 자세 경계 상자 다시 계산
+    // 여백 채우기 변경 → 텍스처만 다시 준비
+    void retextureAsync(core::TexturePadding padding);
     void writeSettings(const std::vector<core::IniValue>& values) const;
 
     // 설정 창이 ImGui 컨텍스트를 소유하고 렌더러 백엔드가 그 컨텍스트를 씀 → 렌더러보다 먼저
     // 선언해 나중에 파괴되게 함
     ui::SettingsUi settingsUi_;
+    bool systemDark_ = false;  // Windows 앱 모드가 어둡게인지
     bool uiPointer_ = false;  // 설정 창 위에서 누른 버튼을 떼기 전까지 캐릭터에 넘기지 않음
     std::uint64_t uiFrame_ = 0;  // 열려 있는 동안 매 프레임 올려 Present를 생략하지 않게 함
     ClipLoader clipLoader_;

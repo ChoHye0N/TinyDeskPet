@@ -66,6 +66,7 @@ struct SettingsState {
     bool lookAt = true;
     bool idleMotion = true;
     bool alwaysOnTop = true;
+    core::UiTheme theme = core::UiTheme::System;
     // 그래픽
     bool vsync = true;
     int msaa = 4;  // 1 = 끔, 2, 4, 8
@@ -87,6 +88,7 @@ struct SettingsAction {
         SetLoopStart,       // motion 동작의 반복 시작 시각 = value (s)
         SetWalk,            // flag
         SetAlwaysOnTop,     // flag
+        SetTheme,           // number = core::UiTheme
         SetVsync,           // flag
         SetMsaa,            // 샘플 수 = number (1 = 끔)
         SetOutline,         // number = core::OutlineMode
@@ -120,6 +122,7 @@ public:
     // 글꼴 (TrueType 파일, 예: 맑은 고딕). 비거나 못 읽으면 ImGui 내장 글꼴(영문만). 첫 frame 전에
     void setFont(const std::filesystem::path& file);
     void setDarkTheme(bool dark);
+    [[nodiscard]] bool darkTheme() const noexcept { return dark_; }
     // DPI 배율 (1.0 = 96 DPI): 글자·여백·모서리를 함께 키움
     void setScale(float scale);
 
@@ -155,13 +158,14 @@ public:
 private:
     void applyStyle();
     void drawTitle(bool& keepOpen) const;
-    void drawTabs();
+    void drawNavTabs();  // 밝은 테마: 왼쪽 세로 탭
+    void drawTopTabs();  // 어두운 테마: 제목 아래 가로 탭
     void drawModelTab(const SettingsState& state, std::vector<SettingsAction>& actions) const;
     void drawMotionTab(const SettingsState& state, std::vector<SettingsAction>& actions) const;
     void drawDisplayTab(const SettingsState& state, std::vector<SettingsAction>& actions) const;
     void drawGraphicsTab(const SettingsState& state, std::vector<SettingsAction>& actions) const;
     void drawAdvancedTab(const SettingsState& state, std::vector<SettingsAction>& actions) const;
-    void drawAboutTab(const SettingsState& state);
+    void drawAboutTab(const SettingsState& state) const;
 
     ImGuiContext* context_ = nullptr;
     bool open_ = false;

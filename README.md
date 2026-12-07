@@ -7,7 +7,7 @@
 바탕화면 위에 캐릭터를 띄워 두고 상호작용하는 **가볍고 빠른 Windows 데스크톱 컴패니언**입니다.
 게임 엔진 없이 **C++20 + Direct3D 11 + DirectComposition**으로 직접 구현합니다.
 
-> 현재 단계: **M5 진행 중** — VRM·PMX·FBX 모델을 코드 애니메이션(GPU 스키닝·표정)으로 움직이고, MSAA·외곽선까지 적용했습니다. 다음 과제는 [로드맵](docs/06-roadmap/ROADMAP.md)을 보세요.
+> 현재 단계: **1.x — 계획한 마일스톤(M0~M6) 완료** — VRM·PMX·FBX 모델을 애니메이션·모션 파일로 움직이고, 툰 셰이딩·외곽선·머리카락 흔들림·커서 바라보기·설정 창까지 들어 있습니다. 남은 선택 과제는 [로드맵](docs/06-roadmap/ROADMAP.md)을, 버전별 변경은 [CHANGELOG](CHANGELOG.md)를 보세요.
 
 ## 특징
 
@@ -34,10 +34,12 @@ flowchart LR
     Main["main_win32"] --> App["app<br/>메인 루프"]
     App --> Char["character<br/>상태·물리"]
     App --> Anim["anim<br/>자세·표정"]
+    App --> Ui["ui<br/>설정 창"]
     Anim --> Model["model<br/>VRM·PMX·FBX"]
     App --> IW["IWindow"] -.- W32["Win32Window"]
     App --> IR["IRenderer"] -.- D3D["D3D11Renderer<br/>+ DirectComposition"]
     Char --> Core["core"]
+    Ui --> Core
     Model --> Core
 ```
 
@@ -88,7 +90,7 @@ cmake --workflow --preset windows-release
 ## 폴더 구조
 
 ```text
-deskpet/
+TinyDeskPet/
 ├── .github/            CI/CD 워크플로, Dependabot, PR·이슈 템플릿
 ├── .githooks/          pre-commit 훅 (포맷 검사)
 ├── assets/             캐릭터 모델 (커밋하지 않음)
@@ -99,9 +101,10 @@ deskpet/
 ├── scripts/            개발 도구 (포맷, 정적 분석, 버전, 릴리스 노트)
 ├── src/
 │   ├── core/           [플랫폼 독립] 로그, 설정, 시간, 수학, 이벤트
-│   ├── model/          [플랫폼 독립] VRM·PMX·FBX 로더
-│   ├── anim/           [플랫폼 독립] 스켈레톤, 코드 애니메이션
+│   ├── model/          [플랫폼 독립] VRM·glTF·PMX·FBX 모델, VRMA·VMD·FBX 모션 로더
+│   ├── anim/           [플랫폼 독립] 스켈레톤, 코드 애니메이션, 모션 재생, SpringBone
 │   ├── character/      [플랫폼 독립] 캐릭터 상태 머신·물리
+│   ├── ui/             [플랫폼 독립] 설정 창 (Dear ImGui)
 │   ├── platform/       창 인터페이스 + win32/ 구현
 │   ├── renderer/       렌더러 인터페이스 + d3d11/ 구현
 │   └── app/            [플랫폼 독립] 메인 루프 + Windows 진입점

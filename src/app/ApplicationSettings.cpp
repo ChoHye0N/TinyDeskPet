@@ -55,6 +55,15 @@ const char* paddingText(core::TexturePadding padding) {
     }
 }
 
+const char* themeText(core::UiTheme theme) {
+    switch (theme) {
+        case core::UiTheme::Light: return "light";
+        case core::UiTheme::Dark: return "dark";
+        case core::UiTheme::System:
+        default: return "system";
+    }
+}
+
 const char* outlineText(core::OutlineMode mode) {
     switch (mode) {
         case core::OutlineMode::All: return "all";
@@ -105,6 +114,7 @@ void Application::openSettings() {
     const int left = box.left - overlay_.left;
     const int top = box.top - overlay_.top;
     settingsUi_.setScale(dpiScale_);
+    applyUiTheme();
     refreshClipChoices();
     settingsUi_.open(
         {left + visible.left, top + visible.top, left + visible.right, top + visible.bottom});
@@ -199,6 +209,7 @@ ui::SettingsState Application::settingsState() const {
     state.lookAt = config_.animation.lookAt;
     state.idleMotion = config_.animation.idleMotion;
     state.alwaysOnTop = config_.window.alwaysOnTop;
+    state.theme = config_.ui.theme;
 
     state.vsync = config_.renderer.vsync;
     state.msaa = config_.renderer.msaa;
@@ -228,6 +239,12 @@ renderer::RendererOptions Application::rendererOptions() const {
 
 // 자동이면 모델에 외곽선 정보(재질별 굵기, VRM MToon·PMX 에지)가 있는지로 모델 지정·외곽만을 고름.
 // 정보가 없는 모델(게임에서 내보낸 glTF 등)에 모든 재질을 쓰면 눈·입에도 선이 생기므로 실루엣
+void Application::applyUiTheme() {
+    const core::UiTheme theme = config_.ui.theme;
+    settingsUi_.setDarkTheme(theme == core::UiTheme::System ? systemDark_
+                                                            : theme == core::UiTheme::Dark);
+}
+
 core::OutlineMode Application::effectiveOutline() const {
     const core::OutlineMode mode = config_.renderer.outline;
     if (mode != core::OutlineMode::Auto) {
@@ -292,6 +309,14 @@ void Application::applySettingsAction(const ui::SettingsAction& action) {
             config_.window.alwaysOnTop = action.flag;
             window_->setAlwaysOnTop(action.flag);
             writeSettings({{"window", "always_on_top", boolText(action.flag)}});
+            break;
+        case Kind::SetTheme:
+            if (action.number < 0 || action.number > static_cast<int>(core::UiTheme::Dark)) {
+                break;
+            }
+            config_.ui.theme = static_cast<core::UiTheme>(action.number);
+            applyUiTheme();
+            writeSettings({{"ui", "theme", themeText(config_.ui.theme)}});
             break;
         case Kind::SetVsync:
             config_.renderer.vsync = action.flag;
