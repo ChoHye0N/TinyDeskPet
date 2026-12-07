@@ -465,7 +465,7 @@ TEST(ProceduralAnimatorClip, MotionsWithoutClip_DrapeNamedBonesLikeIdleClip) {
     idle->frameCount = 1;
     const deskpet::core::Quat droop =
         deskpet::core::Quat::axisAngle({1.0f, 0.0f, 0.0f}, -std::numbers::pi_v<float> / 2.0f);
-    idle->boneTracks = {{"tail", {droop}, {}}};  // 꼬리를 아래로 늘어뜨림
+    idle->boneTracks = {{"tail", {droop}, {}, {}}};  // 꼬리를 아래로 늘어뜨림
     animator.setClip(Motion::Idle, idle);
 
     AnimationOutput out;
@@ -493,7 +493,7 @@ TEST(ProceduralAnimatorClip, MorphWeightsAndOffsets_ComeFromClip_AndIdleForMotio
     auto idle = std::make_shared<deskpet::model::MotionClip>();
     idle->frameCount = 1;
     idle->hipsHeight = 1.0f;
-    idle->boneTracks = {{"eyelid", {deskpet::core::Quat{}}, {Vec3{0.0f, -0.03f, 0.0f}}}};
+    idle->boneTracks = {{"eyelid", {deskpet::core::Quat{}}, {Vec3{0.0f, -0.03f, 0.0f}}, {}}};
     idle->weightTracks = {{"Mouth_A", 0, {1.0f}}, {"Mouth_B", 0, {0.0f}}};
     animator.setClip(Motion::Idle, idle);
 

@@ -70,6 +70,7 @@ private:
     };
     [[nodiscard]] FramePosition locate(float time) const;
     void bindByName(const Skeleton& skeleton, std::span<const model::NamedMorph> morphs);
+    void hideUndrivenProps(const Skeleton& skeleton);
 
     std::shared_ptr<const model::MotionClip> clip_;
     float hipsScale_ = 0.0f;  // 대상 엉덩이 높이 / 원본 엉덩이 높이. 0이면 이동 안 씀

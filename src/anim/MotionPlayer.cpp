@@ -69,6 +69,26 @@ MotionPlayer::MotionPlayer(const Skeleton& skeleton, std::shared_ptr<const model
     }
 }
 
+// 소품 본: 이 클립이 움직이지 않으면 숨김 (기본 자세 자리에 떠 있게 되므로). 소품 뼈대의
+// 위쪽 본이 움직이면 아래 본도 같이 보임
+void MotionPlayer::hideUndrivenProps(const Skeleton& skeleton) {
+    const std::span<const std::uint8_t> props = skeleton.props();
+    std::vector<std::uint8_t> shown(skeleton.size(), 0);
+    for (const int bone : order_) {
+        const auto j = static_cast<std::size_t>(bone);
+        if (j >= props.size() || props[j] == 0) {
+            continue;
+        }
+        const int parent = parents_[j];
+        const bool withParent = parent >= 0 && shown[static_cast<std::size_t>(parent)] != 0;
+        if (named_[j] != 0 || withParent) {
+            shown[j] = 1;
+        } else {
+            hidden_[j] = 1;
+        }
+    }
+}
+
 // 이름으로 맞추는 것들 (ADR-0014·ADR-0015)
 void MotionPlayer::bindByName(const Skeleton& skeleton, std::span<const model::NamedMorph> morphs) {
     // 휴머노이드가 아닌 본(머리카락·꼬리 등): 이름이 같은 트랙. 휴머노이드 트랙이 우선이고,
@@ -102,23 +122,7 @@ void MotionPlayer::bindByName(const Skeleton& skeleton, std::span<const model::N
             hidden_[static_cast<std::size_t>(found->second)] = 1;
         }
     }
-    // 소품 본: 이 클립이 움직이지 않으면 숨김 (기본 자세 자리에 떠 있게 되므로). 소품 뼈대의
-    // 위쪽 본이 움직이면 아래 본도 같이 보임
-    const std::span<const std::uint8_t> props = skeleton.props();
-    std::vector<std::uint8_t> shown(skeleton.size(), 0);
-    for (const int bone : order_) {
-        const auto j = static_cast<std::size_t>(bone);
-        if (j >= props.size() || props[j] == 0) {
-            continue;
-        }
-        const int parent = parents_[j];
-        const bool withParent = parent >= 0 && shown[static_cast<std::size_t>(parent)] != 0;
-        if (named_[j] != 0 || withParent) {
-            shown[j] = 1;
-        } else {
-            hidden_[j] = 1;
-        }
-    }
+    hideUndrivenProps(skeleton);
     // 모프 가중치: 노드 이름과 타깃 번호가 같은 대상 모델의 모프. 트랙이 없는 모프는 기본값
     defaultWeights_.clear();
     for (const model::NamedMorph& morph : morphs) {
