@@ -1,15 +1,74 @@
-# TinyDeskPet
+<div align="center">
 
-[![CI](https://github.com/ChoHye0N/TinyDeskPet/actions/workflows/ci.yml/badge.svg)](https://github.com/ChoHye0N/TinyDeskPet/actions/workflows/ci.yml)
+<h1>TinyDeskPet</h1>
+
+<p><b>바탕화면 위에서 걷고, 매달리고, 바라보는 가볍고 빠른 3D 데스크톱 컴패니언</b><br>
+게임 엔진 없이 C++20 · Direct3D 11 · DirectComposition으로 직접 구현합니다.</p>
+
 [![CodeQL](https://github.com/ChoHye0N/TinyDeskPet/actions/workflows/codeql.yml/badge.svg)](https://github.com/ChoHye0N/TinyDeskPet/actions/workflows/codeql.yml)
 [![Release](https://img.shields.io/github/v/release/ChoHye0N/TinyDeskPet)](https://github.com/ChoHye0N/TinyDeskPet/releases)
+[![License](https://img.shields.io/github/license/ChoHye0N/TinyDeskPet)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-blue)
 
-바탕화면 위에 캐릭터를 띄워 두고 상호작용하는 **가볍고 빠른 Windows 데스크톱 컴패니언**입니다.
-게임 엔진 없이 **C++20 + Direct3D 11 + DirectComposition**으로 직접 구현합니다.
+[특징](#특징) · [빠른 시작](#빠른-시작) · [조작](#조작) · [구조](#구조) · [문서](#문서) · [내려받기](https://github.com/ChoHye0N/TinyDeskPet/releases/latest)
+
+</div>
 
 > 현재 단계: **M5 진행 중** — VRM·PMX·FBX 모델을 코드 애니메이션(GPU 스키닝·표정)으로 움직이고, MSAA·외곽선까지 적용했습니다. 다음 과제는 [로드맵](docs/06-roadmap/ROADMAP.md)을 보세요.
 
 ## 특징
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+**🧍 모델**
+
+VRM · glTF · PMX · FBX를 하나의 모델 표현으로 읽습니다.
+
+</td>
+<td width="33%" valign="top">
+
+**🏃 모션**
+
+VRMA · VMD · FBX 모션을 모델 자세에 맞춰 리타기팅해 재생합니다.
+
+</td>
+<td width="33%" valign="top">
+
+**🎨 툰 렌더링**
+
+MToon 셰이딩, 외곽선, MSAA, 선형 색공간.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**🪟 투명 오버레이**
+
+항상 위에 뜨고, 캐릭터가 아닌 픽셀은 클릭이 아래 창으로 갑니다.
+
+</td>
+<td valign="top">
+
+**👀 살아 있는 반응**
+
+커서를 바라보고, 머리카락과 옷이 흔들리고, 다른 창 위를 걷습니다.
+
+</td>
+<td valign="top">
+
+**⚙️ 설정 창**
+
+모델·동작·그래픽을 바꾸면 바로 적용되고 저장됩니다.
+
+</td>
+</tr>
+</table>
+
+<details>
+<summary><b>특징 자세히 보기</b></summary>
 
 - **투명 배경 + 항상 위 + 픽셀 단위 클릭 통과** — DirectComposition으로 GPU 안에서 합성 ([ADR-0001](docs/02-architecture/adr/0001-directcomposition-for-transparency.md)). 작업 영역 전체를 덮는 오버레이 안에서 캐릭터가 움직이고, 캐릭터가 아닌 픽셀은 클릭이 아래 창으로 감 ([ADR-0011](docs/02-architecture/adr/0011-fullscreen-overlay.md))
 - **VRM · glTF · PMX · FBX 모델** — 형식별 로더를 하나의 모델 표현으로 통일 ([ADR-0009](docs/02-architecture/adr/0009-multiple-model-formats.md)). VRM이 아닌 glTF도 본 이름으로 휴머노이드 매핑
@@ -26,6 +85,8 @@
 - **GPU 디바이스 손실 자동 복구** — 드라이버가 리셋되어도 펫이 사라지지 않음
 - **테스트 가능한 구조** — 창·렌더러를 인터페이스로 분리해 로직을 Linux CI에서도 테스트 ([ADR-0002](docs/02-architecture/adr/0002-platform-renderer-abstraction.md))
 - **CI/CD** — 포맷·정적 분석·새니타이저·CodeQL 검사, 태그 푸시만으로 릴리스 자동 배포
+
+</details>
 
 ## 구조
 
@@ -87,6 +148,9 @@ cmake --workflow --preset windows-release
 
 ## 폴더 구조
 
+<details>
+<summary><b>폴더 트리 펼치기</b></summary>
+
 ```text
 deskpet/
 ├── .github/            CI/CD 워크플로, Dependabot, PR·이슈 템플릿
@@ -110,6 +174,8 @@ deskpet/
 ├── CMakePresets.json   빌드 프리셋 (로컬·CI 공용)
 └── VERSION             버전의 단일 원천
 ```
+
+</details>
 
 ## 문서
 

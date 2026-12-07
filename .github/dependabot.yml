@@ -15,15 +15,5 @@ updates:
       github-actions:
         patterns: ["*"]   # 여러 Action 업데이트를 PR 하나로 묶음
 
-  # requirements-dev.txt (clang-format, clang-tidy)
-  - package-ecosystem: pip
-    directory: /
-    schedule:
-      interval: monthly
-      timezone: Asia/Seoul
-    commit-message:
-      prefix: "build"
-    ignore:
-      # 메이저 버전이 바뀌면 포맷 결과가 달라지므로 자동 업데이트하지 않음 (수동으로 판단)
-      - dependency-name: "clang-*"
-        update-types: ["version-update:semver-major"]
+# requirements-dev.txt(clang-format, clang-tidy)는 추적하지 않습니다: 메이저 버전이 바뀌면 포맷
+# 결과가 달라져 손으로 올려야 하고, 같은 메이저 안에서는 더 나올 버전이 없습니다.
