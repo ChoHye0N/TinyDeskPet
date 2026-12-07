@@ -1443,11 +1443,21 @@ private:
     }
 
     // 휴머노이드가 아닌 노드의 프레임별 이동 변화 (ADR-0015): (로컬 이동 − 기본 자세 로컬 이동)을
-    // 부모의 기본 자세 월드 행렬(크기 포함)로 모델 축에 옮김. 이동 채널이 없는 노드는 비움
+    // 부모의 기본 자세 월드 행렬(크기 포함)로 모델 축에 옮김. 이동 채널이 없는 노드는 비움.
+    // 엉덩이 위 노드(3ds Max Biped의 Bip001 등)도 비움: 그 이동은 엉덩이 위치 변화
+    // (readHipsTranslation)에 들어 있어, 여기서도 담으면 재생할 때 몸이 두 번 움직임
     [[nodiscard]] std::vector<std::vector<Vec3>> nodeOffsets(std::size_t frameCount) const {
+        std::vector<std::uint8_t> aboveHips(data_.nodes_count, 0);
+        if (const auto hips = std::ranges::find(human_, HumanBone::Hips); hips != human_.end()) {
+            const cgltf_node* up = data_.nodes[hips - human_.begin()].parent;
+            for (; up != nullptr; up = up->parent) {
+                aboveHips[static_cast<std::size_t>(indexOf(up))] = 1;
+            }
+        }
         std::vector<std::vector<Vec3>> offsets(data_.nodes_count);
         for (std::size_t n = 0; n < data_.nodes_count; ++n) {
-            if (translations_[n].times.empty() || human_[n] != HumanBone::None) {
+            if (translations_[n].times.empty() || human_[n] != HumanBone::None ||
+                aboveHips[n] != 0) {
                 continue;
             }
             const cgltf_node& node = data_.nodes[n];
