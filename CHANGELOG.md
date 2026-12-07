@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-07
+
 ### Fixed
 
 - 게임에서 내보낸 glTF 클립에서 몸의 이동이 두 번 반영되던 문제. 엉덩이 위 노드(3ds Max Biped의 `Bip001` 등)에 이동 키가 있으면 몸이 원본보다 더 내려가거나 올라갔음
@@ -189,7 +191,8 @@
 - 단위 테스트 58개 (core, character, app)
 - CI/CD: 포맷 검사, clang-tidy, Linux(ASan/UBSan)·Windows 빌드와 테스트, CodeQL, 태그 기반 자동 릴리스, Dependabot
 
-[Unreleased]: https://github.com/ChoHye0N/TinyDeskPet/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/ChoHye0N/TinyDeskPet/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/ChoHye0N/TinyDeskPet/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/ChoHye0N/TinyDeskPet/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/ChoHye0N/TinyDeskPet/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/ChoHye0N/TinyDeskPet/compare/v1.3.0...v1.3.1
