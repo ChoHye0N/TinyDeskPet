@@ -8,6 +8,8 @@
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-07
+
 ### Added
 
 - 게임에서 내보낸 glTF의 소품(공, 총 등)을 클립이 움직일 때 표시. 전에는 소품 메시를 읽지 않아, 공을 안는 동작에서 팔만 꺾여 보였음. 클립의 이동·회전·크기 키를 그대로 따르고, 코드로 만든 동작이나 소품을 움직이지 않는 클립에서는 숨김. 크기·바닥 계산에는 넣지 않음 (ADR-0015)
@@ -183,7 +185,8 @@
 - 단위 테스트 58개 (core, character, app)
 - CI/CD: 포맷 검사, clang-tidy, Linux(ASan/UBSan)·Windows 빌드와 테스트, CodeQL, 태그 기반 자동 릴리스, Dependabot
 
-[Unreleased]: https://github.com/ChoHye0N/TinyDeskPet/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/ChoHye0N/TinyDeskPet/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/ChoHye0N/TinyDeskPet/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/ChoHye0N/TinyDeskPet/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/ChoHye0N/TinyDeskPet/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/ChoHye0N/TinyDeskPet/compare/v1.2.0...v1.3.0
