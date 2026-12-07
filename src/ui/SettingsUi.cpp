@@ -592,6 +592,39 @@ void SettingsUi::drawModelTab(const SettingsState& state,
     }
     endRow(ui, row);
     endSection(ui);
+
+    beginSection("##size", ui);
+    if (const std::optional<int> scale =
+            sliderRow(ui, "크기", nullptr, "##scale", state.scalePercent, state.minScalePercent,
+                      state.maxScalePercent, state.scaleStepPercent, "%")) {
+        actions.push_back({SettingsAction::Kind::SetScale, 0, {}, *scale, false});
+    }
+    endSection(ui);
+
+    struct ToggleInfo {
+        const char* id;
+        const char* label;
+        const char* sub;
+        bool value;
+        SettingsAction::Kind kind;
+    };
+    const std::array<ToggleInfo, 5> rows = {{
+        {"##walk", "걷기", "가끔 좌우로 걸어 다닙니다", state.walk, SettingsAction::Kind::SetWalk},
+        {"##walkOnWindows", "다른 창 위를 걷기", "창 제목 표시줄 위에 올라섭니다",
+         state.walkOnWindows, SettingsAction::Kind::SetWalkOnWindows},
+        {"##lookAt", "커서 바라보기", nullptr, state.lookAt, SettingsAction::Kind::SetLookAt},
+        {"##idleMotion", "대기 중 숨쉬기", nullptr, state.idleMotion,
+         SettingsAction::Kind::SetIdleMotion},
+        {"##alwaysOnTop", "다른 창보다 항상 위에", nullptr, state.alwaysOnTop,
+         SettingsAction::Kind::SetAlwaysOnTop},
+    }};
+    beginSection("##behavior", ui);
+    for (const ToggleInfo& item : rows) {
+        if (toggleRow(ui, item.label, item.sub, item.id, item.value)) {
+            actions.push_back({item.kind, 0, {}, 0, !item.value});
+        }
+    }
+    endSection(ui);
 }
 
 void SettingsUi::drawMotionTab(const SettingsState& state,
@@ -666,39 +699,6 @@ void SettingsUi::drawMotionTab(const SettingsState& state,
 void SettingsUi::drawDisplayTab(const SettingsState& state,
                                 std::vector<SettingsAction>& actions) const {
     Layout ui{palette(dark_), scale_};
-    beginSection("##size", ui);
-    if (const std::optional<int> scale =
-            sliderRow(ui, "크기", nullptr, "##scale", state.scalePercent, state.minScalePercent,
-                      state.maxScalePercent, state.scaleStepPercent, "%")) {
-        actions.push_back({SettingsAction::Kind::SetScale, 0, {}, *scale, false});
-    }
-    endSection(ui);
-
-    struct ToggleInfo {
-        const char* id;
-        const char* label;
-        const char* sub;
-        bool value;
-        SettingsAction::Kind kind;
-    };
-    const std::array<ToggleInfo, 5> rows = {{
-        {"##walk", "걷기", "가끔 좌우로 걸어 다닙니다", state.walk, SettingsAction::Kind::SetWalk},
-        {"##walkOnWindows", "다른 창 위를 걷기", "창 제목 표시줄 위에 올라섭니다",
-         state.walkOnWindows, SettingsAction::Kind::SetWalkOnWindows},
-        {"##lookAt", "커서 바라보기", nullptr, state.lookAt, SettingsAction::Kind::SetLookAt},
-        {"##idleMotion", "대기 중 숨쉬기", nullptr, state.idleMotion,
-         SettingsAction::Kind::SetIdleMotion},
-        {"##alwaysOnTop", "다른 창보다 항상 위에", nullptr, state.alwaysOnTop,
-         SettingsAction::Kind::SetAlwaysOnTop},
-    }};
-    beginSection("##behavior", ui);
-    for (const ToggleInfo& row : rows) {
-        if (toggleRow(ui, row.label, row.sub, row.id, row.value)) {
-            actions.push_back({row.kind, 0, {}, 0, !row.value});
-        }
-    }
-    endSection(ui);
-
     // 버튼 순서 = core::UiTheme 순서
     beginSection("##theme", ui);
     if (const auto picked =
