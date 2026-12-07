@@ -7,6 +7,7 @@
 #include "core/Math3D.h"
 #include "model/Humanoid.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -201,8 +202,17 @@ struct Model {
     std::vector<SpringGroup> springGroups;  // 비어 있으면 흔들림 없음 (VRM만 읽음)
     std::vector<SpringCollider> springColliders;
     Bounds bounds;
-    // 읽지 않고 버린 소품 메시 이름 (VRM이 아닌 glTF에서 몸 밖의 뼈에만 붙은 총 등, ADR-0015)
-    std::vector<std::string> droppedProps;
+    // 소품 메시 이름 (VRM이 아닌 glTF에서 몸 밖의 뼈에만 붙은 총·공 등, ADR-0015). 재생 중인
+    // 클립이 그 뼈를 움직일 때만 보이고, 크기·바닥 계산에는 넣지 않음
+    std::vector<std::string> props;
+    std::vector<int> propBones;       // 소품 메시가 붙은 본 (bones 인덱스)
+    std::size_t propVertexCount = 0;  // 소품 정점 수. vertices의 맨 뒤에 모여 있음
+
+    // 소품을 뺀 몸의 정점
+    [[nodiscard]] std::span<const Vertex> bodyVertices() const noexcept {
+        return std::span<const Vertex>(vertices).first(vertices.size() -
+                                                       std::min(propVertexCount, vertices.size()));
+    }
 
     [[nodiscard]] const Morph& expression(Expression e) const noexcept {
         return expressions[static_cast<std::size_t>(e)];
@@ -223,7 +233,7 @@ struct Model {
 };
 
 // 정점에서 경계 상자를 계산합니다 (각 로더가 마지막에 호출)
-[[nodiscard]] Bounds computeBounds(const std::vector<Vertex>& vertices);
+[[nodiscard]] Bounds computeBounds(std::span<const Vertex> vertices);
 
 // (본, 가중치) 후보들 중 큰 것부터 최대 4개를 골라 합이 1이 되도록 정규화해 정점에 기록합니다.
 // 같은 본이 여러 번 나오면 합칩니다. 가중치 합이 0이면 정점은 움직이지 않음

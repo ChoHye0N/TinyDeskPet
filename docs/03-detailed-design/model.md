@@ -131,7 +131,7 @@ PMX의 z 반전 한 번이 "왼손 → 오른손"과 "정면 −Z → +Z"를 동
 4. 머티리얼: `pbrMetallicRoughness` 기본색·텍스처, 알파 모드, 양면
 5. 본: **모든 노드**를 본으로 (인덱스 = 노드 인덱스, VRM `humanBones`가 노드 번호로 가리키므로). 위치 = 월드 행렬의 이동
 6. 휴머노이드: 확장 JSON(`cgltf_extension.data`)에서 `humanBones`만 찾는 최소 스캐너 — 1.0은 `{"hips": {"node": n}}` 객체, 0.x는 `[{"bone": "hips", "node": n, "min": {...}}]` 배열(중첩 객체를 괄호 짝 맞추기로 건너뜀). 0.x 엄지 proximal·intermediate는 1.0 metacarpal·proximal로 (`humanBoneFromVrm0Name`). VRM이 아닌 glTF는 노드 이름으로 매핑(`humanBoneFromFbxName` → 아니면 `humanBoneFromMmdName`, 한 휴머노이드 본에 처음 맞는 노드만, ADR-0015). VRM은 이름을 보지 않음
-7. 메시: 메시가 달린 모든 노드의 삼각형 프리미티브를 이어 붙임. 바인드 포즈는 아래처럼 굽기. 단, VRM이 아닌 glTF에서 휴머노이드 hips를 찾았으면 **소품 메시는 건너뜀**(ADR-0015): 스킨 관절이 모두 hips 본 아래가 아닌 메시(스킨이 없으면 메시 노드 자체가 hips 아래가 아닌 메시). 이름은 `Model::droppedProps`(로그에 표시). 일반 glTF는 메시 노드의 모프 타깃을 `Model::morphs`(노드 이름 + 타깃 번호 + 모델 공간 델타 + 기본 가중치)로도 보관 → 모션의 `weights` 트랙이 가리킴 (VRM은 표정만). 기본 가중치 = 파일 안 첫 애니메이션의 그 노드·타깃 `weights` 첫 키(CUBICSPLINE은 값 묶음), 없으면 0
+7. 메시: 메시가 달린 모든 노드의 삼각형 프리미티브를 이어 붙임. 바인드 포즈는 아래처럼 굽기. 단, VRM이 아닌 glTF에서 휴머노이드 hips를 찾았으면 **소품 메시는 몸 뒤에 따로 읽음**(ADR-0015): 스킨 관절이 모두 hips 본 아래가 아닌 메시(스킨이 없으면 메시 노드 자체가 hips 아래가 아닌 메시). 정점은 `vertices` 맨 뒤 `propVertexCount`개(`bodyVertices()`가 몸만), 이름은 `Model::props`(로그에 표시), 붙은 본은 `Model::propBones`. 경계 상자는 몸만으로 잼. 일반 glTF는 메시 노드의 모프 타깃을 `Model::morphs`(노드 이름 + 타깃 번호 + 모델 공간 델타 + 기본 가중치)로도 보관 → 모션의 `weights` 트랙이 가리킴 (VRM은 표정만). 기본 가중치 = 파일 안 첫 애니메이션의 그 노드·타깃 `weights` 첫 키(CUBICSPLINE은 값 묶음), 없으면 0
 
 | 노드 | 정점 변환 |
 |---|---|
@@ -231,7 +231,8 @@ MMD는 모든 재질을 알파 블렌딩으로 그리지만, 깊이 정렬 문�
 | `boneTracks` | 휴머노이드가 아닌 노드 중 **부모와 다르게 움직이는 것만** 이름 + 월드 델타 (`motion::addBoneTracks`, 회전 차 0.1° 미만은 같은 것으로). 부모를 그대로 따라가는 노드는 트랙이 없어도 결과가 같음. 같은 이름은 처음 것만. FBX·VRMA만 (VMD는 뼈대가 없어 휴머노이드가 아닌 본의 계층을 모름) |
 | `hipsTranslation`, `hipsHeight` | 엉덩이 위치 변화와 원본 기본 자세의 엉덩이 높이, **원본 단위 그대로** (`motion::setHipsTranslation`). 재생할 때 대상/원본 엉덩이 높이 비율을 곱하므로 단위가 상쇄됨. 한 번도 움직이지 않으면(원본 단위 1e-4배 이하) 비워 둠 |
 | `loopStart` | 파일이 아니라 설정 `[animation] *_loop_start`에서 앱이 채움 |
-| `hiddenBones` | 크기 키가 모두 0.1배 미만인 휴머노이드가 아닌 노드 이름 (게임의 소품 숨기기, ADR-0015). glTF만 (크기 채널은 이것에만 씀) |
+| `hiddenBones` | 크기 키가 모두 0.1배 미만인 휴머노이드가 아닌 노드 이름 (게임의 소품 숨기기, ADR-0015). glTF만 |
+| `NamedTrack::scales` | 크기 키가 있고 클립 내내 숨김이 아닌 휴머노이드가 아닌 노드의 프레임별 크기 배율 (기본 자세 대비, 세 축 평균). 게임이 소품을 꺼내는 크기 키. 움직이지 않아도 크기 키가 있으면 이름 트랙이 됨. glTF만 |
 | `NamedTrack::offsets` | 휴머노이드가 아닌 노드의 프레임별 이동 변화: (로컬 이동 − 기본 자세 로컬 이동) × 부모의 기본 자세 월드 행렬(크기 포함), 원본 단위. 회전이 부모와 같아도 이동이 1e-5보다 크면 트랙 (ADR-0015). glTF만 |
 | `weightTracks` | `weights` 채널을 타깃별로: 노드 이름, 타깃 번호, 프레임별 가중치. 키마다 타깃 수만큼 값(CUBICSPLINE은 값만). 타깃 수 = 메시 `weights` 수, 없으면 첫 프리미티브의 타깃 수. glTF만 |
 | `hipsHeight` | 엉덩이가 움직이지 않아도 기본 자세 높이가 0보다 크면 채움 (이름 본 이동의 크기 기준) |

@@ -410,7 +410,7 @@ public:
             readVrm0SpringBones();
         }
         readMeta();
-        model_.bounds = computeBounds(model_.vertices);
+        model_.bounds = computeBounds(model_.bodyVertices());  // 소품은 크기에 넣지 않음
         const float height = model_.bounds.max.y - model_.bounds.min.y;
         for (const cgltf_size index : screenOutlines_) {
             model_.materials[index].outlineWidth *= height;
@@ -424,15 +424,17 @@ private:
         return item != nullptr ? static_cast<int>(item - first) : -1;
     }
 
-    // 메시가 달린 노드를 차례로 읽음. 소품 메시는 이름만 남기고 건너뜀
+    // 메시가 달린 노드를 차례로 읽음. 소품 메시는 몸 뒤에 이어 붙여 정점이 맨 뒤에 모이게 함:
+    // 클립이 움직일 때만 보이고 크기·바닥 계산에서는 빠짐 (ADR-0015)
     bool readMeshes(std::string& error) {
+        std::vector<const cgltf_node*> props;
         for (cgltf_size i = 0; i < data_.nodes_count; ++i) {
             const cgltf_node& node = data_.nodes[i];
             if (node.mesh == nullptr) {
                 continue;
             }
             if (isProp(node)) {
-                model_.droppedProps.emplace_back(node.mesh->name != nullptr ? node.mesh->name : "");
+                props.push_back(&node);
             } else if (!readMesh(node, error)) {
                 return false;
             }
@@ -441,7 +443,32 @@ private:
             error = "그릴 수 있는 메시가 없습니다";
             return false;
         }
+        const std::size_t body = model_.vertices.size();
+        for (const cgltf_node* node : props) {
+            if (!readMesh(*node, error)) {
+                return false;
+            }
+            model_.props.emplace_back(node->mesh->name != nullptr ? node->mesh->name : "");
+            markPropBones(*node);
+        }
+        model_.propVertexCount = model_.vertices.size() - body;
         return true;
+    }
+
+    // 소품 메시가 붙은 본: 스킨의 관절들, 스킨이 없으면 메시 노드 자신
+    void markPropBones(const cgltf_node& node) {
+        const auto add = [&](int bone) {
+            if (bone >= 0 && std::ranges::find(model_.propBones, bone) == model_.propBones.end()) {
+                model_.propBones.push_back(bone);
+            }
+        };
+        if (node.skin == nullptr) {
+            add(indexOf(&node, data_.nodes));
+            return;
+        }
+        for (cgltf_size j = 0; j < node.skin->joints_count; ++j) {
+            add(indexOf(node.skin->joints[j], data_.nodes));
+        }
     }
 
     // VRM 0.x 정면은 -Z. Y축 180° 회전 = (x, z) 부호 반전
@@ -1364,7 +1391,8 @@ public:
             }
         }
         motion::setRestDirections(clip, positions);
-        motion::addBoneTracks(clip, nodes, deltas, nodeOffsets(clip.frameCount));
+        motion::addBoneTracks(clip, nodes, deltas, nodeOffsets(clip.frameCount),
+                              nodeScales(clip.frameCount));
         readHipsTranslation(clip);
         readHiddenBones(clip);
         readWeightTracks(clip);
@@ -1378,6 +1406,41 @@ private:
         std::vector<T> values;
         bool step = false;
     };
+
+    // 크기 키가 모두 0.1배 미만 (게임의 소품 숨기기). 키 사이는 보간이라 클립 내내 작음
+    [[nodiscard]] static bool hiddenForWholeClip(const std::vector<Vec3>& keys) {
+        constexpr float kHiddenScale = 0.1f;
+        return std::ranges::all_of(keys, [](Vec3 s) {
+            return std::max({std::abs(s.x), std::abs(s.y), std::abs(s.z)}) < kHiddenScale;
+        });
+    }
+
+    // 휴머노이드가 아닌 노드의 프레임별 크기 배율 (기본 자세 대비, 세 축 평균): 게임이 소품을
+    // 꺼내고 넣을 때 쓰는 크기 키. 크기 채널이 없거나 클립 내내 숨기는 노드는 비움
+    [[nodiscard]] std::vector<std::vector<float>> nodeScales(std::size_t frameCount) const {
+        const auto size = [](Vec3 s) {
+            return (std::abs(s.x) + std::abs(s.y) + std::abs(s.z)) / 3.0f;
+        };
+        std::vector<std::vector<float>> scales(data_.nodes_count);
+        for (std::size_t n = 0; n < data_.nodes_count; ++n) {
+            const std::vector<Vec3>& keys = scales_[n].values;
+            if (keys.empty() || human_[n] != HumanBone::None || hiddenForWholeClip(keys)) {
+                continue;
+            }
+            const cgltf_node& node = data_.nodes[n];
+            const float rest =
+                node.has_scale != 0 ? size({node.scale[0], node.scale[1], node.scale[2]}) : 1.0f;
+            if (rest < 1e-6f) {
+                continue;
+            }
+            scales[n].reserve(frameCount);
+            for (std::size_t frame = 0; frame < frameCount; ++frame) {
+                const float time = static_cast<float>(frame) / MotionClip::kFramesPerSecond;
+                scales[n].push_back(size(sample(scales_[n], time)) / rest);
+            }
+        }
+        return scales;
+    }
 
     // 휴머노이드가 아닌 노드의 프레임별 이동 변화 (ADR-0015): (로컬 이동 − 기본 자세 로컬 이동)을
     // 부모의 기본 자세 월드 행렬(크기 포함)로 모델 축에 옮김. 이동 채널이 없는 노드는 비움
@@ -1421,16 +1484,13 @@ private:
     // 크기 키가 모두 0.1배 미만인 휴머노이드가 아닌 노드 (게임의 소품 숨기기, ADR-0015).
     // 키 사이는 보간이라 키가 모두 작으면 클립 내내 작음
     void readHiddenBones(MotionClip& clip) const {
-        constexpr float kHiddenScale = 0.1f;
         for (std::size_t n = 0; n < scales_.size(); ++n) {
             const std::vector<Vec3>& keys = scales_[n].values;
             const char* name = data_.nodes[n].name;
             if (keys.empty() || human_[n] != HumanBone::None || name == nullptr) {
                 continue;
             }
-            if (std::ranges::all_of(keys, [](Vec3 s) {
-                    return std::max({std::abs(s.x), std::abs(s.y), std::abs(s.z)}) < kHiddenScale;
-                })) {
+            if (hiddenForWholeClip(keys)) {
                 clip.hiddenBones.emplace_back(name);
             }
         }
@@ -1500,7 +1560,7 @@ private:
         return nullptr;
     }
 
-    // 회전·이동·크기 채널. 이동은 엉덩이 위치에만, 크기는 숨김 본을 고를 때만 씀
+    // 회전·이동·크기 채널. 크기는 숨김 본을 고르고 소품 크기를 맞추는 데 씀
     void readChannels(const cgltf_animation& animation) {
         channels_.resize(data_.nodes_count);
         translations_.resize(data_.nodes_count);

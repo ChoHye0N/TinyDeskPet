@@ -262,12 +262,13 @@ TEST(ModelLoader, PlainGltf_MapsHumanBonesByNodeName) {
     EXPECT_EQ(bones[4].human, deskpet::model::HumanBone::None);
 }
 
-TEST(ModelLoader, PlainGltf_DropsPropMeshesOutsideTheBody) {
+TEST(ModelLoader, PlainGltf_ReadsPropMeshesOutsideTheBodyApart) {
     // 게임에서 내보낸 모델: 총·소품은 엉덩이(hips) 아래가 아닌 뼈에만 붙어 있음 (ADR-0015).
     // Bip001 ─ Pelvis(hips) ─ Head ─ 헤일로(고정 메시)      → 유지
     //        │       └ 몸(스킨: Pelvis)                       → 유지
-    //        └ Weapon ─ 총(스킨: Weapon)                      → 삭제
-    // 소품(고정 메시, 장면 최상위)                            → 삭제
+    //        └ Weapon ─ 총(스킨: Weapon)                      → 소품
+    // 소품(고정 메시, 장면 최상위)                            → 소품
+    // 소품도 읽지만 정점은 맨 뒤에 모으고 크기 계산에서는 뺌
     GltfBuilder b;
     const Triangle t = addTriangle(b);
     const int joints = b.addUint8({0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, "VEC4");
@@ -295,9 +296,17 @@ TEST(ModelLoader, PlainGltf_DropsPropMeshesOutsideTheBody) {
 
     ASSERT_TRUE(result.model.has_value()) << result.error;
     const auto& model = *result.model;
-    EXPECT_EQ(model.vertices.size(), 6U);  // 몸 + 헤일로
-    EXPECT_EQ(model.primitives.size(), 2U);
-    EXPECT_EQ(model.droppedProps, (std::vector<std::string>{"Weapon", "Firework"}));
+    EXPECT_EQ(model.vertices.size(), 12U);
+    EXPECT_EQ(model.bodyVertices().size(), 6U);  // 몸 + 헤일로
+    EXPECT_EQ(model.propVertexCount, 6U);
+    EXPECT_EQ(model.primitives.size(), 4U);
+    EXPECT_EQ(model.props, (std::vector<std::string>{"Weapon", "Firework"}));
+    EXPECT_EQ(model.propBones, (std::vector<int>{3, 7}));  // 총의 관절, 소품 메시 노드
+    // 소품(x = 0.5에서 시작)은 경계 상자에 들어가지 않음
+    const auto body = deskpet::model::computeBounds(model.bodyVertices());
+    const auto all = deskpet::model::computeBounds(model.vertices);
+    EXPECT_FLOAT_EQ(model.bounds.max.x, body.max.x);
+    EXPECT_LT(model.bounds.max.x, all.max.x);
 }
 
 TEST(ModelLoader, VrmHumanoid_DoesNotFallBackToNodeNames) {

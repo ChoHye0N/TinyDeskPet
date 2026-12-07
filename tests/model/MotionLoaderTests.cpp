@@ -458,6 +458,30 @@ TEST(GltfMotion, UnknownClipName_ReturnsErrorListingClips) {
     EXPECT_NE(result.error.find("Wave"), std::string::npos);
 }
 
+TEST(GltfMotion, ScaleKeys_BecomeScaleTracks) {
+    // 게임은 소품을 크기 키로 꺼냄 (공을 0.6배로). 움직이지 않아도 크기 키가 있으면 이름 트랙이
+    // 되고, 기본 자세 크기에 대한 배율이 프레임마다 들어감
+    GltfBuilder b;
+    const int times = b.addFloats({0.0f, 1.0f}, "SCALAR");
+    const int shown = b.addFloats({0.6f, 0.6f, 0.6f, 0.6f, 0.6f, 0.6f}, "VEC3");
+    const std::string json =
+        b.build(R"("nodes":[{"name":"Bip001 Pelvis","translation":[0,1,0],"children":[1]},)"
+                R"({"name":"bone_Ball","scale":[2,2,2]}],)"
+                R"("scenes":[{"nodes":[0]}],"scene":0,"animations":[{"channels":[)"
+                R"({"sampler":0,"target":{"node":1,"path":"scale"}}],"samplers":[)"
+                R"({"input":)" +
+                std::to_string(times) + R"(,"output":)" + std::to_string(shown) + "}]}]");
+    const MotionLoadResult result = loadText(json, ".glb");
+    ASSERT_TRUE(result.clip.has_value()) << result.error;
+    EXPECT_TRUE(result.clip->hiddenBones.empty());
+    ASSERT_EQ(result.clip->boneTracks.size(), 1U);
+    const auto& track = result.clip->boneTracks[0];
+    EXPECT_EQ(track.name, "bone_Ball");
+    ASSERT_EQ(track.scales.size(), result.clip->frameCount);
+    EXPECT_NEAR(track.scales.front(), 0.3f, 1e-5f);  // 0.6 / 기본 자세 2
+    EXPECT_NEAR(track.scales.back(), 0.3f, 1e-5f);
+}
+
 TEST(GltfMotion, BonesScaledToZeroForTheWholeClip_BecomeHiddenBones) {
     // 게임은 소품(총알 등)을 크기 0.02배 키로 숨김. 클립 내내 0.1배 미만인 본만 숨김 본으로
     GltfBuilder b;

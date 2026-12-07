@@ -28,7 +28,7 @@ std::string toLower(std::string_view text) {
 
 }  // namespace
 
-Bounds computeBounds(const std::vector<Vertex>& vertices) {
+Bounds computeBounds(std::span<const Vertex> vertices) {
     constexpr float kMax = std::numeric_limits<float>::max();
     core::Vec3 lo{kMax, kMax, kMax};
     core::Vec3 hi{-kMax, -kMax, -kMax};

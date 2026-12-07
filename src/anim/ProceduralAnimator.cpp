@@ -133,7 +133,11 @@ ProceduralAnimator::ProceduralAnimator(const model::Model& model)
       skeleton_(model),
       springs_(model),
       leftArm_(makeLimb(HumanBone::LeftUpperArm, HumanBone::LeftLowerArm)),
-      rightArm_(makeLimb(HumanBone::RightUpperArm, HumanBone::RightLowerArm)) {}
+      rightArm_(makeLimb(HumanBone::RightUpperArm, HumanBone::RightLowerArm)) {
+    // 클립이 없으면 소품은 기본 자세 자리에 떠 있게 되므로 숨김
+    const std::span<const std::uint8_t> props = skeleton_.props();
+    proceduralHidden_.assign(props.begin(), props.end());
+}
 
 ProceduralAnimator::Limb ProceduralAnimator::makeLimb(HumanBone upper, HumanBone lower) const {
     Limb limb;
@@ -180,9 +184,10 @@ void ProceduralAnimator::setClip(Motion motion, std::shared_ptr<const model::Mot
     if (clip && clip->frameCount > 0) {
         slot.emplace(skeleton_, std::move(clip), model_.morphs);
     }
-    // 클립이 없는 동작에서 숨길 본 = 어느 클립이든 숨기는 본 (소품은 코드로 만든 자세를 모르므로
-    // 그대로 두면 기본 자세 위치에 떠 있음)
-    proceduralHidden_.assign(skeleton_.size(), 0);
+    // 클립이 없는 동작에서 숨길 본 = 소품 본 + 어느 클립이든 숨기는 본 (소품은 코드로 만든 자세를
+    // 모르므로 그대로 두면 기본 자세 위치에 떠 있음)
+    const std::span<const std::uint8_t> props = skeleton_.props();
+    proceduralHidden_.assign(props.begin(), props.end());
     for (const auto& player : clips_) {
         if (!player) {
             continue;
@@ -198,6 +203,7 @@ void ProceduralAnimator::computeRotations(const AnimationInput& input) const {
     rotations_.assign(skeleton_.size(), core::Quat{});
     clipOffset_ = {};
     offsets_.clear();
+    scales_.clear();
     morphWeights_.clear();
     if (const auto& clip = clips_[static_cast<std::size_t>(input.motion)]) {
         // 대기 동작을 끄면 첫 프레임에 멈춤 (화면이 안 바뀌어 Present 생략, DEBT-02)
@@ -208,6 +214,7 @@ void ProceduralAnimator::computeRotations(const AnimationInput& input) const {
         }
         clip->sample(time, rotations_);
         clip->sampleOffsets(time, offsets_);
+        clip->sampleScales(time, scales_);
         clip->sampleWeights(time, morphWeights_);
         clipOffset_ = clip->rootOffset(time);
         return;
@@ -379,7 +386,8 @@ void ProceduralAnimator::writeOutput(const AnimationInput& input, const Expressi
     // 재생 중인 클립이 숨기는 본 (게임의 소품 숨기기, ADR-0015). 전환 중에도 새 동작 기준
     const auto& clip = clips_[static_cast<std::size_t>(input.motion)];
     skeleton_.computeSkinMatrices(rotations_, out.skin, offset,
-                                  clip ? clip->hidden() : std::span(proceduralHidden_), offsets_);
+                                  clip ? clip->hidden() : std::span(proceduralHidden_), offsets_,
+                                  scales_);
     if (morphWeights_.empty()) {
         // 클립이 하나도 없으면 모델의 기본 가중치 (파일 안 첫 애니메이션의 첫 키)
         out.morphWeights.clear();
@@ -642,7 +650,7 @@ model::Bounds ProceduralAnimator::standingBounds() const {
     // 그대로)
     const std::vector<std::uint8_t> feet = footBones(model_);
     float sole = std::numeric_limits<float>::max();
-    for (const model::Vertex& v : model_.vertices) {
+    for (const model::Vertex& v : model_.bodyVertices()) {
         if (v.weights[0] <= 0.0f) {
             continue;
         }
@@ -696,7 +704,7 @@ std::vector<AnimationInput> ProceduralAnimator::boundsSamples() const {
 
 void ProceduralAnimator::includePosedVertices(const std::vector<core::Mat4>& skin,
                                               float maxTurnRadians, model::Bounds& bounds) const {
-    for (const model::Vertex& v : model_.vertices) {
+    for (const model::Vertex& v : model_.bodyVertices()) {
         includeTurnedPoint(posedPosition(v, skin), maxTurnRadians, bounds);
     }
 }
@@ -750,7 +758,7 @@ PoseExtents ProceduralAnimator::poseExtents(const core::Mat4& viewProjection,
     if (!isSkinned(model_)) {
         result.motions = motionBounds(maxTurnRadians);  // 원래 경계 (정점을 움직이지 않음)
         for (std::size_t m = 0; m < kMotionCount; ++m) {
-            for (const model::Vertex& v : model_.vertices) {
+            for (const model::Vertex& v : model_.bodyVertices()) {
                 includeScreen(static_cast<Motion>(m), v.position);
             }
         }
@@ -762,7 +770,7 @@ PoseExtents ProceduralAnimator::poseExtents(const core::Mat4& viewProjection,
         evaluate(input, out);
         const float turn = input.motion == Motion::Walk ? maxTurnRadians : 0.0f;
         model::Bounds& bounds = result.motions[static_cast<std::size_t>(input.motion)];
-        for (const model::Vertex& v : model_.vertices) {
+        for (const model::Vertex& v : model_.bodyVertices()) {
             const core::Vec3 p = posedPosition(v, out.skin);
             includeTurnedPoint(p, turn, bounds);
             includeScreen(input.motion, p);

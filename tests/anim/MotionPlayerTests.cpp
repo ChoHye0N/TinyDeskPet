@@ -165,6 +165,46 @@ TEST(MotionPlayer, HiddenBones_AreMarkedByName) {
     EXPECT_EQ(player.hidden()[kHips], 0);
 }
 
+TEST(MotionPlayer, PropBones_AreHiddenUnlessTheClipMovesThem) {
+    // 소품 본(Model::propBones)은 클립이 움직일 때만 보임. 소품 뼈대의 위쪽 본이 움직이면 아래 본도
+    // 같이 보이고, 크기 키는 본별 크기 배율이 됨
+    auto model = deskpet::test::makeSkeletonModel();
+    const auto addBone = [&](const char* name, int parent) {
+        deskpet::model::Bone bone;
+        bone.name = name;
+        bone.parent = parent;
+        model.bones.push_back(bone);
+        return model.bones.size() - 1;
+    };
+    const std::size_t kBall = addBone("ball", -1);
+    const std::size_t kValve = addBone("ball_valve", static_cast<int>(kBall));
+    const std::size_t kBottle = addBone("bottle", -1);
+    model.propBones = {static_cast<int>(kBall), static_cast<int>(kValve),
+                       static_cast<int>(kBottle)};
+    const Skeleton skeleton(model);
+
+    auto clip = poseClip({});
+    const std::size_t frames = std::max<std::size_t>(clip->frameCount, 1);
+    clip->boneTracks.push_back(
+        {"ball", std::vector<Quat>(frames), {}, std::vector<float>(frames, 0.5f)});
+    const MotionPlayer player(skeleton, clip);
+    EXPECT_EQ(player.hidden()[kBall], 0);
+    EXPECT_EQ(player.hidden()[kValve], 0);
+    EXPECT_EQ(player.hidden()[kBottle], 1);
+    std::vector<float> scales;
+    ASSERT_TRUE(player.sampleScales(0.0f, scales));
+    ASSERT_EQ(scales.size(), skeleton.size());
+    EXPECT_FLOAT_EQ(scales[kBall], 0.5f);
+    EXPECT_FLOAT_EQ(scales[kHips], 1.0f);
+
+    // 소품을 움직이지 않는 클립 (다른 파일의 모션 등): 모두 숨김, 크기 배율 없음
+    const MotionPlayer plain(skeleton, poseClip({}));
+    EXPECT_EQ(plain.hidden()[kBall], 1);
+    EXPECT_EQ(plain.hidden()[kValve], 1);
+    EXPECT_FALSE(plain.sampleScales(0.0f, scales));
+    EXPECT_TRUE(scales.empty());
+}
+
 TEST(MotionPlayer, NamedTrackOffsets_AreScaledByHipsHeight) {
     // 이동 오프셋은 원본 단위라 대상/원본 엉덩이 높이 비율을 곱함 (원본 엉덩이 2 → 대상 1)
     auto model = deskpet::test::makeSkeletonModel();
