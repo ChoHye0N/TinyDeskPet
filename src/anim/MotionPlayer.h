@@ -50,7 +50,12 @@ public:
     // 없으면 false
     bool sampleWeights(float time, std::vector<float>& weights) const;
 
-    // 본별 숨김 여부 (1 = 숨김, 크기 = 본 수). 클립의 hiddenBones와 이름이 같은 본 (ADR-0015)
+    // time(초)의 본별 크기 배율 (computePose 규약, 크기 = 본 수, 없으면 1). 크기 트랙이 하나도
+    // 없으면 scales를 비우고 false
+    bool sampleScales(float time, std::vector<float>& scales) const;
+
+    // 본별 숨김 여부 (1 = 숨김, 크기 = 본 수). 클립의 hiddenBones와 이름이 같은 본, 그리고 이
+    // 클립이 움직이지 않는 소품 본 (ADR-0015)
     [[nodiscard]] std::span<const std::uint8_t> hidden() const noexcept { return hidden_; }
 
     // 본별로 휴머노이드가 아닌 이름 트랙이 움직이는지 (1 = 그렇다, 크기 = 본 수)
@@ -65,6 +70,7 @@ private:
     };
     [[nodiscard]] FramePosition locate(float time) const;
     void bindByName(const Skeleton& skeleton, std::span<const model::NamedMorph> morphs);
+    void hideUndrivenProps(const Skeleton& skeleton);
 
     std::shared_ptr<const model::MotionClip> clip_;
     float hipsScale_ = 0.0f;  // 대상 엉덩이 높이 / 원본 엉덩이 높이. 0이면 이동 안 씀
@@ -77,6 +83,9 @@ private:
     std::vector<std::uint8_t> named_;
     // 본 → 이동 오프셋 트랙, 없으면 nullptr. clip_이 소유
     std::vector<const std::vector<core::Vec3>*> offsetTracks_;
+    // 본 → 크기 트랙, 없으면 nullptr. clip_이 소유
+    std::vector<const std::vector<float>*> scaleTracks_;
+    bool hasScales_ = false;
     float offsetScale_ = 1.0f;           // 대상/원본 엉덩이 높이 (모르면 1)
     std::vector<float> defaultWeights_;  // 모프별 기본 가중치 (NamedMorph::defaultWeight)
     // (모프 번호, 가중치 트랙) 쌍. clip_이 소유

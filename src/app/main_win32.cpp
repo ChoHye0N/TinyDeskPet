@@ -216,13 +216,12 @@ std::shared_ptr<const model::Model> loadModel(const fs::path& path) {
         name, format, m.vertices.size(), m.materials.size(), m.textures.size(), preparedTextures,
         m.bones.size(), humanoid, m.springGroups.size(), m.springColliders.size(),
         m.bounds.size().y, elapsed.count());
-    if (!m.droppedProps.empty()) {
+    if (!m.props.empty()) {
         std::string names;
-        for (const std::string& prop : m.droppedProps) {
+        for (const std::string& prop : m.props) {
             names += (names.empty() ? "" : ", ") + prop;
         }
-        logging::info("소품 메시 {}개 제외 (몸 밖의 뼈에만 붙음): {}", m.droppedProps.size(),
-                      names);
+        logging::info("소품 메시 {}개 (클립이 움직일 때만 표시): {}", m.props.size(), names);
     }
     if (!m.meta.name.empty()) {
         logging::info("모델 정보: {} / 작가 {} / 라이선스 {}", m.meta.name, m.meta.author,

@@ -398,6 +398,21 @@ TEST(ProceduralAnimatorClip, AssignedMotion_PlaysClipInsteadOfProceduralPose) {
     EXPECT_LT(posed(model, out, 3).y, 1.0f);
 }
 
+TEST(ProceduralAnimatorClip, PropBones_AreCollapsedWithoutAClipThatMovesThem) {
+    // 소품 본(Model::propBones)은 코드로 만든 자세에서 숨김: 그대로 두면 기본 자세 자리에 떠 있음
+    auto model = deskpet::test::makeSkeletonModel();
+    model.propBones = {3};  // 손을 소품이라고 치면
+    const ProceduralAnimator animator(model);
+
+    AnimationOutput out;
+    AnimationInput input;
+    animator.evaluate(input, out);
+    const Vec3 tip = deskpet::core::transformPoint(model.vertices[0].position, out.skin[3]);
+    const Vec3 hand = posed(model, out, 3);
+    EXPECT_NEAR(tip.x, hand.x, 1e-4f);  // 손끝 정점이 손 관절로 모임
+    EXPECT_NEAR(tip.y, hand.y, 1e-4f);
+}
+
 TEST(ProceduralAnimatorClip, HiddenBones_OfThePlayingClip_AreCollapsed) {
     // 클립이 숨기는 본(게임의 소품 숨기기, ADR-0015)은 그 클립을 재생하는 동안만 접힘
     const auto model = deskpet::test::makeSkeletonModel();
@@ -450,7 +465,7 @@ TEST(ProceduralAnimatorClip, MotionsWithoutClip_DrapeNamedBonesLikeIdleClip) {
     idle->frameCount = 1;
     const deskpet::core::Quat droop =
         deskpet::core::Quat::axisAngle({1.0f, 0.0f, 0.0f}, -std::numbers::pi_v<float> / 2.0f);
-    idle->boneTracks = {{"tail", {droop}, {}}};  // 꼬리를 아래로 늘어뜨림
+    idle->boneTracks = {{"tail", {droop}, {}, {}}};  // 꼬리를 아래로 늘어뜨림
     animator.setClip(Motion::Idle, idle);
 
     AnimationOutput out;
@@ -478,7 +493,7 @@ TEST(ProceduralAnimatorClip, MorphWeightsAndOffsets_ComeFromClip_AndIdleForMotio
     auto idle = std::make_shared<deskpet::model::MotionClip>();
     idle->frameCount = 1;
     idle->hipsHeight = 1.0f;
-    idle->boneTracks = {{"eyelid", {deskpet::core::Quat{}}, {Vec3{0.0f, -0.03f, 0.0f}}}};
+    idle->boneTracks = {{"eyelid", {deskpet::core::Quat{}}, {Vec3{0.0f, -0.03f, 0.0f}}, {}}};
     idle->weightTracks = {{"Mouth_A", 0, {1.0f}}, {"Mouth_B", 0, {0.0f}}};
     animator.setClip(Motion::Idle, idle);
 

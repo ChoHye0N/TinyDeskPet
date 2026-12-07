@@ -37,6 +37,8 @@ struct NamedTrack {
     // 프레임별 이동 변화 (ADR-0015): 로컬 이동 − 기본 자세 로컬 이동을 부모의 기본 자세 축(모델
     // 축)으로 바꾼 값, 원본 단위. 비어 있으면 이동 없음 (눈꺼풀·눈썹처럼 이동 키로 움직이는 본)
     std::vector<core::Vec3> offsets;
+    // 프레임별 크기 배율 (기본 자세 대비). 비어 있으면 1. 게임이 소품을 꺼내고 넣는 크기 키
+    std::vector<float> scales;
 };
 
 // 모프 가중치 트랙 (glTF weights 채널, ADR-0015). 대상 모델에서 노드 이름과 타깃 번호가 같은
@@ -127,10 +129,12 @@ struct SourceNode {
     bool humanoid = false;
 };
 // offsets[노드]: 프레임별 이동 변화 (NamedTrack::offsets와 같은 규약, 비어 있으면 없음). 이동만
-// 하는 노드도 트랙이 됨
+// 하는 노드도 트랙이 됨. scales[노드]: 프레임별 크기 배율 (NamedTrack::scales, 비어 있으면
+// 없음). 크기 키가 있는 노드는 움직이지 않아도 트랙이 됨
 void addBoneTracks(MotionClip& clip, std::span<const SourceNode> nodes,
                    const std::vector<std::vector<core::Quat>>& deltas,
-                   const std::vector<std::vector<core::Vec3>>& offsets = {});
+                   const std::vector<std::vector<core::Vec3>>& offsets = {},
+                   const std::vector<std::vector<float>>& scales = {});
 
 // 엉덩이의 프레임별 위치(원본 단위)와 기본 자세 위치로 hipsTranslation·hipsHeight를 채움.
 // 한 번도 움직이지 않으면 비워 둠 (재생할 때 위치 계산을 건너뜀)

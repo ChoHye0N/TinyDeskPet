@@ -79,13 +79,12 @@ public:
 ### 4.2 창 배치와 모양
 
 - 크기 560×420 (96 DPI 기준 × 배율), 고정. 제목 줄 44
-- **테마에 따라 배치가 다름**: 밝은 테마는 왼쪽 세로 탭(폭 132) + 흰 카드, 어두운 테마는 제목 아래 가로 탭(높이 36) + 카드 없이 가는 선
+- **배치는 테마와 무관**: 왼쪽 세로 탭(폭 132) + 카드. 밝은 테마와 어두운 테마는 색(`Palette`)만 다름
 - 처음 열 때: `avoid` 왼쪽 24px 밖, 자리가 없으면 오른쪽. 세로는 `avoid` 가운데. 화면 가장자리 8px 안으로
 - 창 플래그: 제목 표시줄·크기 조절·저장·스크롤 없음, `NoMove` — 제목 줄을 직접 그리고, 제목 줄(닫기 버튼 제외)을 끌 때 `SetWindowPos`로 옮김
 - 제목 줄: 발바닥 아이콘(강조색), "TinyDeskPet 설정", 닫기(마우스를 올리면 둥근 바탕). 아래 선 없음
-- 밝은 테마 탭(`drawNavTabs`): 높이 34, 간격 4, 아이콘 + 글자. 선택 = `selected`(흰색) 바탕 + 왼쪽 강조색 막대(폭 3), 올림 = `frameHover`. 내용 맨 위에 지금 탭 이름(18px)
-- 어두운 테마 탭(`drawTopTabs`): 왼쪽 여백 10에서 폭 64씩, 글자만. 선택 = 글자 아래 강조색 밑줄(2px), 탭 줄 아래 창 폭의 선
-- 묶음(`beginSection`/`endSection`): 내용에 높이를 맞추는 자식 창. 밝은 테마는 흰 바탕 + 1px 테두리 + 모서리 8(카드), 카드 사이 8. 어두운 테마는 바탕·여백 없이 묶음 사이에 선
+- 탭(`drawNavTabs`): 높이 34, 간격 4, 아이콘 + 글자. 선택 = `selected` 바탕 + 왼쪽 강조색 막대(폭 3), 올림 = `frameHover`. 내용 맨 위에 지금 탭 이름(18px)
+- 묶음(`beginSection`/`endSection`): 내용에 높이를 맞추는 자식 창. `card` 바탕 + 1px 테두리 + 모서리 8(카드), 카드 사이 8
 - 줄(`beginRow`/`endRow`): 왼쪽에 이름과 작은 설명(12.5px, 줄바꿈), 오른쪽 끝에 위젯, 세로 가운데 맞춤. 위아래 여백 10, 둘째 줄부터 위에 `divider` 선
 - 위젯: 콤보는 기본 화살표 버튼 대신 펼침 선 아이콘, 슬라이더는 얇은 트랙(4px) + 원 손잡이(지름 14, step 단위) + 오른쪽 값 글자, 토글은 36×20 알약, 선택 버튼 묶음은 높이 28에 선택된 칸만 `selected` 바탕
 
@@ -104,9 +103,9 @@ public:
 
 | 탭 | 내용 | 동작 |
 |---|---|---|
-| 모델 | 묶음 1: 이름(없으면 "모델 없음", 읽는 중이면 "불러오는 중…"), 작가, 라이선스, 파일. 묶음 2: "다른 모델" 줄의 "모델 열기…" 버튼 | "모델 열기…" → `OpenModel` |
+| 모델 | 묶음 1: 이름(없으면 "모델 없음", 읽는 중이면 "불러오는 중…"), 작가, 라이선스, 파일. 묶음 2: "다른 모델" 줄의 "모델 열기…" 버튼. 묶음 3: 크기 슬라이더(최소~최대, 단계). 묶음 4: 토글 5개(걷기, 다른 창 위를 걷기, 커서 바라보기, 대기 중 숨쉬기, 다른 창보다 항상 위에) | `OpenModel`, `SetScale`, `SetWalk`, `SetWalkOnWindows`, `SetLookAt`, `SetIdleMotion`, `SetAlwaysOnTop` |
 | 동작 | 대기·걷기·끌려 다닐 때·공중·상호작용 콤보 (상호작용의 기본 동작은 "점프 (기본 동작)", 반복 시작 슬라이더 없음) (선택지 = 앱이 준 `choices`). 클립이 있는 동작은 아래에 반복 시작 슬라이더 (0 ~ 클립 길이, 0.1초 단위). 넘치면 휠로 스크롤 | 다른 항목 선택 → `SetClip(motion, value)`, 슬라이더 → `SetLoopStart(motion, value)` |
-| 화면 | 크기 슬라이더(최소~최대, 단계), 토글 5개(걷기, 다른 창 위를 걷기, 커서 바라보기, 대기 중 숨쉬기, 다른 창보다 항상 위에), 설정 창 테마 선택(시스템, 밝게, 어둡게) | `SetScale`, `SetWalk`, `SetWalkOnWindows`, `SetLookAt`, `SetIdleMotion`, `SetAlwaysOnTop`, `SetTheme` |
+| 화면 | 설정 창 테마 선택(시스템, 밝게, 어둡게). 프로그램 화면에 관한 설정만 둠 (캐릭터에 관한 것은 모델 탭) | `SetTheme` |
 | 그래픽 | 수직 동기화 토글, 안티에일리어싱(끔·2x·4x·8x)·외곽선(자동·모델 지정·모든 재질·외곽만·끔, 버튼 순서는 열거형 순서와 달라 표로 맞춤)·텍스처 여백 채우기(자동·모두 채움·끔)는 붙은 선택 버튼, 외곽선 두께 슬라이더(0~300%, 10% 단위, 외곽선을 끄면 비활성·회색). 설명은 각 설정 이름 아래 작은 글자. 외곽선은 선택지가 다섯이라 이름 아래 한 줄을 다 쓰고 설명은 그 아래 | `SetVsync`, `SetMsaa(샘플 수)`, `SetOutline(core::OutlineMode)`, `SetOutlineScale(%)`, `SetTexturePadding(core::TexturePadding)` |
 | 고급 | 중력(500~6000, 100), 걷기 속도(20~200, 5), 끌기 시작 거리(0~20, 1) 슬라이더, "기본값으로" | `SetGravity` 등 (`number`), `ResetMovement` |
 | 정보 | 버전, 소개, 저장소, 설정 저장 위치 | — |
@@ -127,7 +126,6 @@ public:
 | `ClickingGraphicsAndAdvancedTabs_SelectsThem` | 네 번째·다섯 번째 탭 클릭 → 그래픽·고급 |
 | `EveryTab_DrawsWithClipLoopSliders` | 모든 탭이 그려지고(ImGui 단언 없음), 클릭 없이는 동작 없음 |
 | `GraphicsTab_VsyncToggleEmitsAction` | 수직 동기화 스위치 클릭 → `SetVsync(false)` |
-| `DarkTheme_TopTabsSelectTabs` | 어두운 테마의 가로 탭 클릭 → 그래픽·모델·정보 |
 | `DarkTheme_EveryTabDrawsAndVsyncToggleEmitsAction` | 어두운 테마에서 모든 탭이 그려지고, 수직 동기화 스위치 클릭 → `SetVsync(false)` |
 
 앱 쪽 처리(적용·저장·입력 가로채기)는 `ApplicationTests`(app.md §5)

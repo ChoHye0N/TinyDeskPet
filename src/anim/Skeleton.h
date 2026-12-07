@@ -39,21 +39,31 @@ public:
     // rootOffset: 루트 본(부모 없음)을 옮길 거리 → 몸 전체가 이동 (착지 때 몸 낮추기).
     // offsets[본]: 기본 자세 모델 축의 이동 (눈꺼풀 등, ADR-0015). 부모 자세를 따라 돌아서 더해짐:
     //   Pⱼ = P부모 + A부모(pⱼ − p부모 + offsetⱼ). 비면 0
+    // scales[본]: 그 본과 아래 본의 크기 배율 (소품 꺼내기, ADR-0015). 아래 본까지의 거리도 같이
+    // 줄어듦. 비면 1
     void computePose(std::span<const core::Quat> rotations, std::vector<core::Quat>& accumulated,
                      std::vector<core::Vec3>& posed, core::Vec3 rootOffset = {},
-                     std::span<const core::Vec3> offsets = {}) const;
+                     std::span<const core::Vec3> offsets = {},
+                     std::span<const float> scales = {}) const;
+
+    // 본별로 소품 메시가 붙은 본인지 (1 = 그렇다, 크기 = 본 수, Model::propBones)
+    [[nodiscard]] std::span<const std::uint8_t> props() const noexcept { return props_; }
 
     // rotations[본] = 델타 회전 (크기는 size()). out은 재사용되며 size()개로 맞춰짐.
     // hidden[본] ≠ 0이면 그 본과 아래 본에 붙은 정점을 관절 한 점으로 접어 숨김 (비면 숨김 없음)
     void computeSkinMatrices(std::span<const core::Quat> rotations, std::vector<core::Mat4>& out,
                              core::Vec3 rootOffset = {}, std::span<const std::uint8_t> hidden = {},
-                             std::span<const core::Vec3> offsets = {}) const;
+                             std::span<const core::Vec3> offsets = {},
+                             std::span<const float> scales = {}) const;
 
 private:
     std::vector<core::Vec3> positions_;
     std::vector<int> parents_;
     std::vector<std::string> names_;
     std::vector<int> order_;  // 부모가 자식보다 먼저 오는 계산 순서
+    std::vector<std::uint8_t> props_;
+    // computePose의 본별 누적 크기 배율
+    mutable std::vector<float> scale_;
     std::array<int, model::kHumanBoneCount> human_{};  // HumanBone → 본 인덱스 (-1 = 없음)
 
     // computeSkinMatrices의 중간 결과 (할당 재사용)

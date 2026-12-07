@@ -69,6 +69,26 @@ MotionPlayer::MotionPlayer(const Skeleton& skeleton, std::shared_ptr<const model
     }
 }
 
+// 소품 본: 이 클립이 움직이지 않으면 숨김 (기본 자세 자리에 떠 있게 되므로). 소품 뼈대의
+// 위쪽 본이 움직이면 아래 본도 같이 보임
+void MotionPlayer::hideUndrivenProps(const Skeleton& skeleton) {
+    const std::span<const std::uint8_t> props = skeleton.props();
+    std::vector<std::uint8_t> shown(skeleton.size(), 0);
+    for (const int bone : order_) {
+        const auto j = static_cast<std::size_t>(bone);
+        if (j >= props.size() || props[j] == 0) {
+            continue;
+        }
+        const int parent = parents_[j];
+        const bool withParent = parent >= 0 && shown[static_cast<std::size_t>(parent)] != 0;
+        if (named_[j] != 0 || withParent) {
+            shown[j] = 1;
+        } else {
+            hidden_[j] = 1;
+        }
+    }
+}
+
 // 이름으로 맞추는 것들 (ADR-0014·ADR-0015)
 void MotionPlayer::bindByName(const Skeleton& skeleton, std::span<const model::NamedMorph> morphs) {
     // 휴머노이드가 아닌 본(머리카락·꼬리 등): 이름이 같은 트랙. 휴머노이드 트랙이 우선이고,
@@ -79,6 +99,7 @@ void MotionPlayer::bindByName(const Skeleton& skeleton, std::span<const model::N
     }
     named_.assign(skeleton.size(), 0);
     offsetTracks_.assign(skeleton.size(), nullptr);
+    scaleTracks_.assign(skeleton.size(), nullptr);
     for (const model::NamedTrack& track : clip_->boneTracks) {
         const auto found = byName.find(track.name);
         if (found == byName.end() || track.rotations.empty()) {
@@ -89,6 +110,10 @@ void MotionPlayer::bindByName(const Skeleton& skeleton, std::span<const model::N
             tracks_[j] = &track.rotations;
             named_[j] = 1;
             offsetTracks_[j] = track.offsets.empty() ? nullptr : &track.offsets;
+            if (!track.scales.empty()) {
+                scaleTracks_[j] = &track.scales;
+                hasScales_ = true;
+            }
         }
     }
     hidden_.assign(skeleton.size(), 0);
@@ -97,6 +122,7 @@ void MotionPlayer::bindByName(const Skeleton& skeleton, std::span<const model::N
             hidden_[static_cast<std::size_t>(found->second)] = 1;
         }
     }
+    hideUndrivenProps(skeleton);
     // 모프 가중치: 노드 이름과 타깃 번호가 같은 대상 모델의 모프. 트랙이 없는 모프는 기본값
     defaultWeights_.clear();
     for (const model::NamedMorph& morph : morphs) {
@@ -126,6 +152,26 @@ void MotionPlayer::sampleOffsets(float time, std::vector<core::Vec3>& offsets) c
         const core::Vec3 b = track[std::min(at.i1, last)];
         offsets[j] = (a + (b - a) * at.weight) * offsetScale_;
     }
+}
+
+bool MotionPlayer::sampleScales(float time, std::vector<float>& scales) const {
+    if (!hasScales_) {
+        scales.clear();
+        return false;
+    }
+    scales.assign(scaleTracks_.size(), 1.0f);
+    const FramePosition at = locate(time);
+    for (std::size_t j = 0; j < scaleTracks_.size(); ++j) {
+        if (scaleTracks_[j] == nullptr) {
+            continue;
+        }
+        const std::vector<float>& track = *scaleTracks_[j];
+        const std::size_t last = track.size() - 1;
+        const float a = track[std::min(at.i0, last)];
+        const float b = track[std::min(at.i1, last)];
+        scales[j] = a + (b - a) * at.weight;
+    }
+    return true;
 }
 
 bool MotionPlayer::sampleWeights(float time, std::vector<float>& weights) const {

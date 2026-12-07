@@ -152,7 +152,8 @@ void setRestDirections(MotionClip& clip,
 
 void addBoneTracks(MotionClip& clip, std::span<const SourceNode> nodes,
                    const std::vector<std::vector<core::Quat>>& deltas,
-                   const std::vector<std::vector<core::Vec3>>& offsets) {
+                   const std::vector<std::vector<core::Vec3>>& offsets,
+                   const std::vector<std::vector<float>>& scales) {
     // 같은 회전이면 쿼터니언 내적의 절댓값이 1 (q와 −q는 같은 회전). 0.1°쯤까지는 같은 것으로
     constexpr float kSameRotation = 1.0f - 1e-6f;
     constexpr float kNoMove = 1e-5f;  // 이동은 원본 단위 1e-5 이하를 0으로 (m면 0.01mm)
@@ -176,10 +177,12 @@ void addBoneTracks(MotionClip& clip, std::span<const SourceNode> nodes,
             moved != nullptr && std::ranges::any_of(*moved, [](core::Vec3 d) {
                 return std::max({std::abs(d.x), std::abs(d.y), std::abs(d.z)}) > kNoMove;
             });
-        if (rotates || translates) {
+        const bool sized = n < scales.size() && !scales[n].empty();
+        if (rotates || translates || sized) {
             added.insert(node.name);
             clip.boneTracks.push_back({std::string(node.name), deltas[n],
-                                       translates ? *moved : std::vector<core::Vec3>{}});
+                                       translates ? *moved : std::vector<core::Vec3>{},
+                                       sized ? scales[n] : std::vector<float>{}});
         }
     }
 }

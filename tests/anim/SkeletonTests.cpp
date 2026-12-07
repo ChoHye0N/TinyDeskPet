@@ -112,3 +112,22 @@ TEST(Skeleton, FindsHumanBones) {
     EXPECT_EQ(skeleton.find(HumanBone::LeftUpperArm), 2);
     EXPECT_EQ(skeleton.find(HumanBone::Chest), -1);
 }
+
+TEST(Skeleton, BoneScale_ShrinksItsVerticesAndTheDistanceToChildren) {
+    // 크기 배율(소품 꺼내기, ADR-0015): 왼쪽 위팔을 0.5배 → 그 본과 아래 본에 붙은 정점이 위팔 관절
+    // 쪽으로 절반만큼 모임 (아래 본까지의 거리도 절반)
+    const auto model = deskpet::test::makeSkeletonModel();
+    const Skeleton skeleton(model);
+    std::vector<Quat> rotations(skeleton.size());
+    std::vector<float> scales(skeleton.size(), 1.0f);
+    scales[2] = 0.5f;
+    std::vector<Mat4> skin;
+    skeleton.computeSkinMatrices(rotations, skin, {}, {}, {}, scales);
+
+    const Vec3 joint = model.bones[2].position;
+    const Vec3 anywhere{3.0f, -2.0f, 1.0f};
+    const Vec3 halfway = joint + (anywhere - joint) * 0.5f;
+    expectNear(deskpet::core::transformPoint(anywhere, skin[2]), halfway);
+    expectNear(deskpet::core::transformPoint(anywhere, skin[3]), halfway);
+    expectNear(deskpet::core::transformPoint(anywhere, skin[5]), anywhere);  // 다른 팔은 그대로
+}

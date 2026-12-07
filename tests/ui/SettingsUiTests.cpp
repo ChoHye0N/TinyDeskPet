@@ -17,9 +17,6 @@ constexpr SizeI kDisplay{1600, 900};
 constexpr deskpet::core::RectI kCharacter{1200, 500, 1400, 900};  // 캐릭터가 그려지는 영역
 constexpr float kTitleHeight = 44.0f;  // 96 DPI 기준 제목 줄 높이 (SettingsUi.cpp)
 // 어두운 테마의 가로 탭 (SettingsUi.cpp): 제목 아래, 왼쪽 여백 10에서 폭 64씩
-constexpr float kTopTabHeight = 36.0f;
-constexpr float kTopTabWidth = 64.0f;
-constexpr float kTopTabLeft = 10.0f;
 
 // 한 프레임 진행하고 그 프레임의 동작을 돌려줌
 std::vector<SettingsAction> step(SettingsUi& ui, const SettingsState& state = {}) {
@@ -178,26 +175,7 @@ TEST(SettingsUi, GraphicsTab_VsyncToggleEmitsAction) {
     EXPECT_FALSE(actions[0].flag);
 }
 
-TEST(SettingsUi, DarkTheme_TopTabsSelectTabs) {
-    // 어두운 테마는 왼쪽 세로 탭 대신 제목 아래 가로 탭
-    SettingsUi ui;
-    ui.setDarkTheme(true);
-    ui.open(kCharacter);
-    (void)step(ui);
-    const auto rect = ui.windowRect();
-    const auto tab = [&](int index) {
-        return Vec2{static_cast<float>(rect.left) + kTopTabLeft +
-                        (static_cast<float>(index) + 0.5f) * kTopTabWidth,
-                    static_cast<float>(rect.top) + kTitleHeight + kTopTabHeight / 2.0f};
-    };
-    (void)click(ui, tab(3));
-    EXPECT_EQ(ui.tab(), SettingsTab::Graphics);
-    (void)click(ui, tab(0));
-    EXPECT_EQ(ui.tab(), SettingsTab::Model);
-    (void)click(ui, tab(5));
-    EXPECT_EQ(ui.tab(), SettingsTab::About);
-}
-
+// 어두운 테마는 색만 다르고 배치는 밝은 테마와 같음
 TEST(SettingsUi, DarkTheme_EveryTabDrawsAndVsyncToggleEmitsAction) {
     SettingsState state;
     state.vsync = true;
@@ -213,11 +191,10 @@ TEST(SettingsUi, DarkTheme_EveryTabDrawsAndVsyncToggleEmitsAction) {
         EXPECT_TRUE(step(ui, state).empty());
     }
     const auto rect = ui.windowRect();
-    // 첫 줄 스위치: 내용 여백 16 안쪽 (스크롤 막대가 생겨도 닿도록 5 더 안쪽), 탭 아래 내용 여백 4,
-    // 줄 여백 10 아래
+    // 밝은 테마와 같은 자리 (GraphicsTab_VsyncToggleEmitsAction)
     const Vec2 toggle{
-        static_cast<float>(rect.right) - 16.0f - 18.0f - 5.0f,
-        static_cast<float>(rect.top) + kTitleHeight + kTopTabHeight + 4.0f + 10.0f + 16.0f};
+        static_cast<float>(rect.right) - 12.0f - 12.0f - 18.0f - 5.0f,
+        static_cast<float>(rect.top) + kTitleHeight + 4.0f + 18.0f + 8.0f + 2.0f + 10.0f + 16.0f};
     const auto actions = click(ui, toggle, state);
     ASSERT_EQ(actions.size(), 1U);
     EXPECT_EQ(actions[0].kind, SettingsAction::Kind::SetVsync);
